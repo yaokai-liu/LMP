@@ -89,9 +89,9 @@ _LOCAL_API bool MP_BASE_INT_carry_check(const MP_BASE_INT *val);
 #define MP_BASE_FLOAT_abs_cmp(op1, op2)                           MP_FLOAT_abs_cmp((const MP_FLOAT *)(op1), (const MP_FLOAT *)(op2))
 #define MP_BASE_FLOAT_carry_check(val)                            MP_BASE_INT_carry_check((val))
 
-#define MP_BASE_FLOAT_mantissa_abs_mul_limb(dest, op, val, allocator)   MP_BASE_INT_abs_mul_limb(MP_BASE_FLOAT_mantissa(dest), (MP_INT *)(op), (val), (allocator))
-#define MP_BASE_FLOAT_mantissa_abs_add_limb(dest, op, val, allocator)   MP_BASE_INT_abs_add_limb(MP_BASE_FLOAT_mantissa(dest), (MP_INT *)(op), (val), (allocator))
-#define MP_BASE_FLOAT_mantissa_abs_sub_limb(dest, op, val, allocator)   MP_BASE_INT_abs_sub_limb(MP_BASE_FLOAT_mantissa(dest), (MP_INT *)(op), (val), (allocator))
+#define MP_BASE_FLOAT_mantissa_abs_mul_limb(dest, op, val, allocator)   MP_BASE_INT_abs_mul_limb(MP_BASE_FLOAT_mantissa(dest), MP_BASE_FLOAT_mantissa(op), (val), (allocator))
+#define MP_BASE_FLOAT_mantissa_abs_add_limb(dest, op, val, allocator)   MP_BASE_INT_abs_add_limb(MP_BASE_FLOAT_mantissa(dest), MP_BASE_FLOAT_mantissa(op), (val), (allocator))
+#define MP_BASE_FLOAT_mantissa_abs_sub_limb(dest, op, val, allocator)   MP_BASE_INT_abs_sub_limb(MP_BASE_FLOAT_mantissa(dest), MP_BASE_FLOAT_mantissa(op), (val), (allocator))
 // No truncating
 // Allow (op1 == op2)
 // Force set rop->size >= 0

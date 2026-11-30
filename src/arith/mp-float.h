@@ -63,4 +63,9 @@ _LOCAL_API void MP_FLOAT_normal_abs_divmod(MP_FLOAT *restrict dividend,const MP_
 _LOCAL_API int32_t MP_FLOAT_abs_cmp(const MP_FLOAT *op1, const MP_FLOAT *op2);
 #define MP_FLOAT_carry_check(val) MP_INT_carry_check((MP_INT *)(val))
 
+void MP_FLOAT_mul_special(MP_FLOAT *restrict rop, const MP_FLOAT *op1, const MP_FLOAT *op2, const Allocator *allocator);
+void MP_FLOAT_add_special(MP_FLOAT *rop, const MP_FLOAT *op1, const MP_FLOAT * op2, const Allocator *allocator);
+void MP_FLOAT_sub_special(MP_FLOAT *rop, const MP_FLOAT *op1, const MP_FLOAT * restrict op2, const Allocator *allocator);
+void MP_FLOAT_divmod_special(MP_FLOAT *restrict dividend,const MP_FLOAT *restrict divisor,
+                             MP_FLOAT *restrict quotient, const Allocator *allocator);
 #endif //LMP_FLOAT_H

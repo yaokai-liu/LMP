@@ -19,7 +19,7 @@
  *
  * Project Name: LMP
  * Module Name: arith
- * Filename: base-number.c
+ * Filename: base-float.c
  * Creator: Yaokai Liu
  * Create Date: 2026-11-18
  * Copyright (c) 2026 Yaokai Liu. All rights reserved.
@@ -29,6 +29,7 @@
 #include <extbit.h>
 #include "limb.h"
 #include "mp-base-number.h"
+#include "mp-int.h"
 
 #define max(a, b)   ((a) >  (b) ? (a) :  (b))
 #define abs(a)      ((a) >  (0) ? (a) : -(a))
@@ -88,68 +89,6 @@ inline void MP_BASE_INT_right_shift(MP_BASE_NUMBER *mp_val, const uint32_t width
     mp_val->limbs[i] = (lmp_limb_t)(low2_limbs / divisor % mp_val->BASE.limb_val);
   }
   MP_BASE_INT_clamp(mp_val);
-}
-
-void MP_BASE_FLOAT_mul_base_exp(MP_BASE_NUMBER *mp_val, lmp_exp_t exp, const Allocator * allocator) {
-  const lmp_size_t size = abs(mp_val->size);
-  if (size == 0) { return; }
-  mp_val->exp += exp / (lmp_exp_t)mp_val->BASE.limb_width;
-  exp %= mp_val->BASE.limb_width;
-  if (mp_val->BASE.limb_val == 0) {
-    const uint32_t scale = extstd_bit_width(mp_val->BASE.base - 1);
-    if (exp > 0) {
-      lmp_limb_t low1_limb = MP_BASE_INT_get_limb(mp_val, 0);
-      const lmp_exp_t log_base = extstd_trailing_zeros(low1_limb);
-      if (log_base + exp * scale >= (lmp_exp_t)LMP_LIMB_BIT) {
-        mp_val->exp += 1;
-        const uint32_t shift_width = LMP_LIMB_BIT - exp * scale;
-        MP_INT_right_shift((MP_INT *)mp_val, shift_width, allocator);
-      } else {
-        const lmp_exp_t shift_width = exp * scale;
-        MP_INT_left_shift((MP_INT *)mp_val, shift_width, allocator);
-      }
-    } else if (exp < 0) {
-      lmp_limb_t low1_limb = MP_BASE_INT_get_limb(mp_val, 0);
-      const lmp_exp_t log_base = extstd_trailing_zeros(low1_limb);
-      if (log_base + exp * scale < 0) {
-        mp_val->exp -= 1;
-        const uint32_t shift_width = LMP_LIMB_BIT + exp * scale;
-        MP_INT_left_shift((MP_INT *)mp_val, shift_width, allocator);
-      } else {
-        const lmp_exp_t shift_width = -exp * scale;
-        MP_INT_right_shift((MP_INT *)mp_val, shift_width, allocator);
-      }
-    }
-  } else {
-    if (exp > 0) {
-      lmp_exp_t log_base = 0;
-      lmp_limb_t low1_limb = MP_BASE_INT_get_limb(mp_val, 0);
-      if (low1_limb == 0) { log_base = mp_val->BASE.limb_width; }
-      else while (low1_limb % mp_val->BASE.base == 0) { low1_limb /= mp_val->BASE.base; log_base++; }
-      if (log_base + exp >= mp_val->BASE.limb_width) {
-        mp_val->exp += 1;
-        const uint32_t shift_width = mp_val->BASE.limb_width - exp;
-        MP_BASE_INT_right_shift(mp_val, shift_width, allocator);
-      } else {
-        const lmp_exp_t shift_width = exp;
-        MP_BASE_INT_left_shift(mp_val, shift_width, allocator);
-      }
-    } else if (exp < 0) {
-      lmp_exp_t log_base = 0;
-      lmp_limb_t low1_limb = MP_BASE_INT_get_limb(mp_val, 0);
-      if (low1_limb == 0) { log_base = mp_val->BASE.limb_width; }
-      else while (low1_limb % mp_val->BASE.base == 0) { low1_limb /= mp_val->BASE.base; log_base++; }
-      if (log_base + exp < 0) {
-        mp_val->exp -= 1;
-        const uint32_t shift_width = mp_val->BASE.limb_width + exp;
-        MP_BASE_INT_left_shift(mp_val, shift_width, allocator);
-      } else {
-        const lmp_exp_t shift_width = -exp;
-        MP_BASE_INT_right_shift(mp_val, shift_width, allocator);
-      }
-    }
-  }
-  MP_BASE_FLOAT_clamp(mp_val);
 }
 
 void MP_BASE_INT_abs_mul_limb(MP_BASE_NUMBER *dest, const MP_BASE_NUMBER *op, const lmp_limb_t val, const Allocator *allocator) {
@@ -221,10 +160,18 @@ void MP_BASE_INT_abs_sub_limb(MP_BASE_NUMBER *dest, const MP_BASE_NUMBER *op, co
     return;
   }
   bool borrow = op->limbs[0] < val;
-  dest->limbs[0] = op->limbs[0] - val;
+  if (borrow) {
+    dest->limbs[0] += op->BASE.limb_val - val;
+  } else {
+    dest->limbs[0] = op->limbs[0] - val;
+  }
   for (int32_t i = 1; i < size; i++) {
     const bool new_borrow = op->limbs[i] < borrow;
-    dest->limbs[i] = op->limbs[i] - borrow;
+    if (new_borrow) {
+      dest->limbs[i] += op->BASE.limb_val - borrow;
+    } else {
+      dest->limbs[i] = op->limbs[i] - borrow;
+    }
     borrow = new_borrow;
   }
   dest->size = dest->limbs[size - 1] ? size : size - 1;
@@ -387,30 +334,130 @@ void MP_BASE_INT_abs_divmod(MP_BASE_NUMBER *restrict dividend,const MP_BASE_NUMB
 
 
 void MP_BASE_INT_mul_limb(MP_BASE_INT *dest, const MP_BASE_INT *op, lmp_limb_t val, const Allocator *allocator) {
-
+  MP_BASE_INT_abs_mul_limb(dest, op, val, allocator);
+  dest->size = sgn(op->size) * dest->size;
 }
 
 void MP_BASE_INT_add_limb(MP_BASE_INT *dest, const MP_BASE_INT *op, lmp_limb_t val, const Allocator *allocator) {
-
+  if (op->size < 0) {
+    if (op->size == -1) {
+      if ( val == op->limbs[0]) {
+        dest->size = 0;
+        return;
+      }
+      if (val > op->limbs[0]) {
+        dest->limbs[0] = val - op->limbs[0];
+        dest->size = 1;
+        return;
+      }
+      if (val < op->limbs[0]) {
+        dest->limbs[0] = op->limbs[0] - val;
+        dest->size = -1;
+        return;
+      }
+    }
+    MP_BASE_INT_abs_sub_limb(dest, op, val, allocator);
+    dest->size = - abs(dest->size);
+  } else {
+    MP_BASE_INT_abs_add_limb(dest, op, val, allocator);
+    dest->size = abs(dest->size);
+  }
 }
 
 void MP_BASE_INT_sub_limb(MP_BASE_INT *dest, const MP_BASE_INT *op, lmp_limb_t val, const Allocator *allocator) {
-
+  if (op->size > 0) {
+    if (op->size == 1) {
+      if ( val == op->limbs[0]) {
+        dest->size = 0;
+        return;
+      }
+      if (val > op->limbs[0]) {
+        dest->limbs[0] = val - op->limbs[0];
+        dest->size = -1;
+        return;
+      }
+      if (val < op->limbs[0]) {
+        dest->limbs[0] = op->limbs[0] - val;
+        dest->size = 1;
+        return;
+      }
+    }
+    MP_BASE_INT_abs_sub_limb(dest, op, val, allocator);
+    dest->size = abs(dest->size);
+  } else {
+    MP_BASE_INT_abs_add_limb(dest, op, val, allocator);
+    dest->size = - abs(dest->size);
+  }
 }
 
 void MP_BASE_INT_mul(MP_BASE_INT *restrict rop, const MP_BASE_INT *op1, const MP_BASE_INT *op2, const Allocator *allocator) {
-
+  MP_BASE_INT_abs_mul(rop, op1, op2, allocator);
+  rop->size = sgn(op1->size) * sgn(op2->size) * abs(rop->size);
 }
 
 void MP_BASE_INT_add(MP_BASE_INT *rop, const MP_BASE_INT *op1, const MP_BASE_INT * op2, const Allocator *allocator) {
-
+  if (sgn(op1->size) * sgn(op2->size) > 0) {
+    MP_BASE_INT_abs_add_offset(rop, op1, op2, 0, allocator);
+    rop->size = sgn(op1->size) * rop->size;
+    return;
+  }
+  const int32_t cmp = MP_BASE_INT_abs_cmp(op1, op2);
+  if (cmp > 0) {
+    MP_BASE_INT_abs_sub_offset(rop, op1, op2, 0, allocator);
+    rop->size = sgn(op1->size) * rop->size;
+  } else if (cmp < 0) {
+    if (rop == op1) {
+      MP_BASE_INT tmp = {};
+      MP_BASE_NUMBER_init(&tmp, abs(op1->size), 0, allocator);
+      MP_BASE_NUMBER_copy(&tmp, op1, allocator);
+      MP_BASE_INT_abs_sub_offset(rop, op2, &tmp, 0, allocator);
+      MP_BASE_NUMBER_clear(&tmp, allocator);
+    } else {
+      MP_BASE_INT_abs_sub_offset(rop, op2, op1, 0, allocator);
+    }
+    rop->size = sgn(op2->size) * rop->size;
+  } else {
+    rop->size = 0;
+  }
 }
 
 void MP_BASE_INT_sub(MP_BASE_INT *rop, const MP_BASE_INT *op1, const MP_BASE_INT * restrict op2, const Allocator *allocator) {
-
+  if (sgn(op1->size) * sgn(op2->size) < 0) {
+    MP_BASE_INT_abs_add_offset(rop, op1, op2, 0, allocator);
+    rop->size =   sgn(op1->size) * rop->size;
+    return;
+  }
+  const int32_t cmp = MP_BASE_INT_abs_cmp(op1, op2);
+  if (cmp > 0) {
+    MP_BASE_INT_abs_sub_offset(rop, op1, op2, 0, allocator);
+    rop->size =   sgn(op1->size) * rop->size;
+  } else if (cmp < 0) {
+    if (rop == op1) {
+      MP_BASE_INT tmp = {};
+      MP_BASE_NUMBER_init(&tmp, abs(op1->size), 0, allocator);
+      MP_BASE_NUMBER_copy(&tmp, op1, allocator);
+      MP_BASE_INT_abs_sub_offset(rop, op2, &tmp, 0, allocator);
+      MP_BASE_NUMBER_clear(&tmp, allocator);
+    } else {
+      MP_BASE_INT_abs_sub_offset(rop, op2, op1, 0, allocator);
+    }
+    rop->size = - sgn(op1->size) * rop->size;
+  } else {
+    rop->size = 0;
+  }
 }
 
 void MP_BASE_INT_divmod(MP_BASE_INT *restrict dividend,const MP_BASE_INT *restrict divisor,
                         MP_BASE_INT *restrict quotient, const Allocator *allocator) {
-
+  const int32_t sgn_dividend = sgn(dividend->size);
+  const int32_t sgn_divisor = sgn(divisor->size);
+  const int32_t sgn_quotient = sgn_dividend * sgn_divisor;
+  MP_BASE_INT_abs_divmod(dividend, divisor, quotient, allocator);
+  if (sgn_dividend * sgn_divisor < 0 && dividend->size) {
+    MP_BASE_INT_abs_add_limb(quotient, quotient, 1, allocator);
+    dividend->size = sgn_dividend * dividend->size;
+    quotient->size = sgn_quotient * quotient->size;
+    MP_BASE_INT_add(dividend, dividend, divisor, allocator);
+  }
+  quotient->size = sgn_dividend * sgn_divisor * abs(quotient->size);
 }

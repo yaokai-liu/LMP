@@ -344,7 +344,7 @@ _SHARED_API void MP_BASE_NUMBER_init(MP_BASE_NUMBER *val, int32_t initial_alloc,
     val->prec = initial_alloc >= 0 ? prec : -prec;
     val->size = 0;
   }
-  lmp_trans_base(&val->BASE, base, 0, allocator);
+  if (base > 1) { lmp_trans_base(&val->BASE, base, 0, allocator); }
 }
 
 inline void MP_BASE_NUMBER_copy(MP_BASE_NUMBER *dest, const MP_BASE_NUMBER *src, const Allocator *allocator) {
@@ -356,6 +356,7 @@ inline void MP_BASE_NUMBER_copy(MP_BASE_NUMBER *dest, const MP_BASE_NUMBER *src,
 }
 
 inline lmp_limb_t MP_BASE_NUMBER_left_shift_load(const MP_BASE_NUMBER *mp_val, const int32_t index, const int32_t width) {
+  if (mp_val->BASE.limb_val == 0) { return MP_INT_left_shift_load((MP_INT *)mp_val, index, width); }
   if (width == 0) { return MP_BASE_INT_get_limb(mp_val, index); }
   const lmp_limb_t mul = lmp_fast_pow(mp_val->BASE.base, width);
   const lmp_limb_t div = mp_val->BASE.limb_val / mul;
@@ -365,6 +366,7 @@ inline lmp_limb_t MP_BASE_NUMBER_left_shift_load(const MP_BASE_NUMBER *mp_val, c
 }
 
 inline lmp_double_limb_t MP_BASE_NUMBER_left_shift_load_double(const MP_BASE_NUMBER *mp_val, const int32_t index, const int32_t width) {
+  if (mp_val->BASE.limb_val == 0) { return MP_INT_left_shift_load_double((MP_INT *)mp_val, index, width); }
   if (width == 0) { return MP_BASE_INT_get_double_limbs(mp_val, index); }
   const lmp_limb_t mul = lmp_fast_pow(mp_val->BASE.base, width);
   const lmp_limb_t div = mp_val->BASE.limb_val / mul;

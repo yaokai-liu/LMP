@@ -99,7 +99,88 @@ inline void MP_FLOAT_normal_abs_sub(MP_FLOAT *rop, const MP_FLOAT *op1, const MP
   }
 }
 
-void MP_FLOAT_mul(MP_FLOAT *restrict rop, const MP_FLOAT *op1, const MP_FLOAT *op2, const Allocator *allocator) {
+inline void MP_FLOAT_normal_abs_divmod(MP_FLOAT *restrict dividend, const MP_FLOAT *restrict divisor,
+                                           MP_FLOAT *restrict quotient, const Allocator *allocator) {
+  const lmp_size_t size_quotient = abs(quotient->prec);
+  if (size_quotient == 0) { quotient->size = 0; quotient->exp = MP_NUMBER_NAN; return; }
+  if (dividend->size == 0) { quotient->size = 0; quotient->exp = MP_NUMBER_ZERO; return; }
+  const lmp_size_t size_divisor  = abs(divisor->size);
+  const lmp_size_t size_dividend = abs(dividend->size);
+  const int32_t d_leading_zeros = extstd_leading_zeros(divisor->limbs[abs(divisor->size) - 1]);
+  const int32_t n_leading_zeros = extstd_leading_zeros(dividend->limbs[size_dividend - 1]);
+  const lmp_double_limb_t d = MP_INT_left_shift_load_double((MP_INT *)divisor, -2, d_leading_zeros);
+  const lmp_double_limb_t d_high = d >> LMP_LIMB_BIT;
+  bool overflow = n_leading_zeros <= d_leading_zeros;
+
+  MP_FLOAT_realloc(quotient, size_quotient, allocator);
+  quotient->exp = (dividend->exp + size_dividend) - (divisor->exp + size_divisor) - size_quotient + overflow;
+  quotient->size = size_quotient;
+
+  MP_INT INTERVAL = {};
+  MP_INT_init(&INTERVAL, size_divisor + 1, allocator);
+  if (overflow) {
+    const lmp_double_limb_t dividend_head = MP_INT_left_shift_load_double((MP_INT *)dividend, -1, d_leading_zeros);
+    const lmp_double_limb_t dividend_foll = MP_INT_left_shift_load((MP_INT *)dividend, -2, d_leading_zeros);
+    if (dividend_head < d_high) {
+      quotient->exp -= 1;
+      overflow = false;
+    } else {
+      lmp_limb_t q = lmp_fast_quotient(dividend_head, dividend_foll, d);
+      MP_INT_abs_mul_limb(&INTERVAL, (MP_INT *)divisor, q, allocator);
+      if (!MP_INT_abs_offset_ge((MP_INT *)dividend, &INTERVAL, size_quotient - 1)) {
+        MP_INT_abs_sub_offset(&INTERVAL, &INTERVAL, (MP_INT *)divisor, 0, allocator);
+        q -= 1;
+      }
+      MP_INT_abs_sub_offset((MP_INT *)dividend, (MP_INT *)dividend, &INTERVAL, size_quotient - 1, allocator);
+      quotient->limbs[size_quotient - 1] = q;
+    }
+  }
+  const lmp_size_t sub_offset = size_quotient - 1 - overflow;
+  for (lmp_size_t i = overflow; i < size_quotient; i++) {
+    const lmp_size_t load_index = size_dividend - 2;
+    const lmp_size_t curr_q_idx = size_quotient - 1 - i;
+    lmp_double_limb_t dividend_head = MP_INT_left_shift_load_double((MP_INT *)dividend, load_index, d_leading_zeros);
+    lmp_double_limb_t dividend_foll = MP_INT_left_shift_load((MP_INT *)dividend, load_index - 1, d_leading_zeros);
+    if (dividend_head < d_high) {
+      quotient->limbs[curr_q_idx] = 0;
+      MP_INT_left_shift((MP_INT *)dividend, LMP_LIMB_BIT, allocator);
+      dividend->exp-= 1;
+      continue;
+    }
+    if (dividend_head > d) { // maybe never be reached
+      MP_INT_abs_sub_offset((MP_INT *)dividend, (MP_INT *)dividend, (MP_INT *)divisor, sub_offset, allocator);
+      quotient->limbs[curr_q_idx + 1] += 1;
+      dividend_head = MP_INT_left_shift_load_double((MP_INT *)dividend, load_index, d_leading_zeros);
+      dividend_foll = MP_INT_left_shift_load((MP_INT *)dividend, load_index - 1, d_leading_zeros);
+    }
+    lmp_limb_t q = lmp_fast_quotient(dividend_head, dividend_foll, d);
+    if (q == 0 && MP_INT_abs_offset_ge((MP_INT *)dividend, (MP_INT *)divisor, curr_q_idx)) { q += 1; }
+
+    MP_INT_abs_mul_limb(&INTERVAL, (MP_INT *)divisor, q, allocator);
+    if (!MP_INT_abs_offset_ge((MP_INT *)dividend, &INTERVAL, curr_q_idx)) {
+      MP_INT_abs_sub_offset(&INTERVAL, &INTERVAL, (MP_INT *)divisor, 0, allocator);
+      q -= 1;
+    }
+    MP_INT_abs_sub_offset((MP_INT *)dividend, (MP_INT *)dividend, &INTERVAL, sub_offset, allocator);
+    MP_INT_clamp((MP_INT *)dividend);
+    quotient->limbs[curr_q_idx] = q;
+
+    if (dividend->size == 0) {
+      for (lmp_size_t j = 0; j < curr_q_idx; j ++) {
+        quotient->limbs[j] = 0;
+      }
+      dividend->exp = 0;
+      break;
+    }
+    MP_INT_left_shift((MP_INT *)dividend, LMP_LIMB_BIT, allocator);
+    dividend->exp -= 1;
+  }
+  MP_INT_clear(&INTERVAL, allocator);
+  MP_FLOAT_tidy(quotient);
+  MP_FLOAT_tidy(dividend);
+}
+
+inline void MP_FLOAT_mul_special(MP_FLOAT *restrict rop, const MP_FLOAT *op1, const MP_FLOAT *op2, const Allocator *allocator) {
   if (op1->size == 0) {
     if (op1->exp == MP_NUMBER_NAN) { rop->size = 0; rop->exp = MP_NUMBER_NAN; return; }
     rop->size = 0;
@@ -145,12 +226,10 @@ void MP_FLOAT_mul(MP_FLOAT *restrict rop, const MP_FLOAT *op1, const MP_FLOAT *o
       default: { rop->exp = MP_NUMBER_NAN; return; }
     }
   }
-  MP_FLOAT_normal_abs_mul(rop, op1, op2, allocator);
-  rop->size = sgn(op1->size) * sgn(op2->size) * abs(rop->size);
   MP_FLOAT_tidy(rop);
 }
 
-inline void MP_FLOAT_add(MP_FLOAT *rop, const MP_FLOAT *op1, const MP_FLOAT * op2, const Allocator *allocator) {
+inline void MP_FLOAT_add_special(MP_FLOAT *rop, const MP_FLOAT *op1, const MP_FLOAT * op2, const Allocator *allocator) {
   if (op1->size == 0) {
     if (op1->exp == MP_NUMBER_NAN) { rop->size = 0; rop->exp = MP_NUMBER_NAN; return; }
     const lmp_exp_t sgn1 = sgn(op1->exp);
@@ -186,27 +265,10 @@ inline void MP_FLOAT_add(MP_FLOAT *rop, const MP_FLOAT *op1, const MP_FLOAT * op
       default: { rop->size = 0; rop->exp = MP_NUMBER_NAN; return; }
     }
   }
-  const lmp_size_t sgn1 = sgn(op1->size);
-  const lmp_size_t sgn2 = sgn(op2->size);
-  if (sgn1 == sgn2) {
-    MP_FLOAT_normal_abs_add(rop, op1, op2, allocator);
-    rop->size = sgn1 * abs(rop->size);
-  } else if (MP_FLOAT_abs_cmp(op1, op2) > 0) {
-    MP_FLOAT_normal_abs_sub(rop, op1, op2, allocator);
-    rop->size = sgn1 * abs(rop->size);
-  } else {
-    MP_FLOAT tmp = {};
-    MP_FLOAT_init(&tmp, abs(op1->size), allocator);
-    MP_FLOAT_copy(&tmp, op1, allocator);
-    if (rop != op2) { MP_FLOAT_copy(rop, op2, allocator); }
-    MP_FLOAT_normal_abs_sub(rop, rop, &tmp, allocator);
-    rop->size = - sgn1 * abs(rop->size);
-    MP_FLOAT_clear(&tmp, allocator);
-  }
   MP_FLOAT_tidy(rop);
 }
 
-inline void MP_FLOAT_sub(MP_FLOAT *rop, const MP_FLOAT *op1, const MP_FLOAT * restrict op2, const Allocator *allocator) {
+inline void MP_FLOAT_sub_special(MP_FLOAT *rop, const MP_FLOAT *op1, const MP_FLOAT * restrict op2, const Allocator *allocator) {
   if (op1->size == 0) {
     if (op1->exp == MP_NUMBER_NAN) { rop->size = 0; rop->exp = MP_NUMBER_NAN; return; }
     const lmp_exp_t sgn1 = sgn(op1->exp);
@@ -247,108 +309,11 @@ inline void MP_FLOAT_sub(MP_FLOAT *rop, const MP_FLOAT *op1, const MP_FLOAT * re
       default: { rop->size = 0; rop->exp = MP_NUMBER_NAN; return; }
     }
   }
-  const lmp_size_t sgn1 = sgn(op1->size);
-  const lmp_size_t sgn2 = sgn(op2->size);
-  if (sgn1 != sgn2) {
-    MP_FLOAT_normal_abs_add(rop, op1, op2, allocator);
-    rop->size = sgn1 * abs(rop->size);
-  } else if (MP_FLOAT_abs_cmp(op1, op2) > 0) {
-    MP_FLOAT_normal_abs_sub(rop, op1, op2, allocator);
-    rop->size = sgn1 * abs(rop->size);
-  } else {
-    MP_FLOAT tmp = {};
-    MP_FLOAT_init(&tmp, abs(op1->size), allocator);
-    MP_FLOAT_copy(&tmp, op1, allocator);
-    if (rop != op2) { MP_FLOAT_copy(rop, op2, allocator); }
-    MP_FLOAT_normal_abs_sub(rop, rop, &tmp, allocator);
-    rop->size = - sgn1 * abs(rop->size);
-    MP_FLOAT_clear(&tmp, allocator);
-  }
   MP_FLOAT_tidy(rop);
 }
 
-inline void MP_FLOAT_normal_abs_divmod(MP_FLOAT *restrict dividend, const MP_FLOAT *restrict divisor,
-                                           MP_FLOAT *restrict quotient, const Allocator *allocator) {
-  const lmp_size_t size_quotient = abs(quotient->prec);
-  if (size_quotient == 0) { quotient->size = 0; quotient->exp = MP_NUMBER_NAN; return; }
-  if (dividend->size == 0) { quotient->size = 0; quotient->exp = MP_NUMBER_ZERO; return; }
-  const lmp_size_t size_divisor  = abs(divisor->size);
-  const lmp_size_t size_dividend = abs(dividend->size);
-  const int32_t d_leading_zeros = extstd_leading_zeros(divisor->limbs[abs(divisor->size) - 1]);
-  const int32_t n_leading_zeros = extstd_leading_zeros(dividend->limbs[size_dividend - 1]);
-  const lmp_double_limb_t d = MP_INT_left_shift_load_double((MP_INT *)divisor, -2, d_leading_zeros);
-  const lmp_double_limb_t d_high = d >> LMP_LIMB_BIT;
-  bool overflow = n_leading_zeros <= d_leading_zeros;
-
-  MP_FLOAT_realloc(quotient, size_quotient, allocator);
-  quotient->exp = dividend->exp - divisor->exp;
-  quotient->size = size_quotient;
-
-  MP_INT INTERVAL = {};
-  MP_INT_init(&INTERVAL, size_divisor + 1, allocator);
-  if (overflow) {
-    const lmp_double_limb_t dividend_head = MP_INT_left_shift_load_double((MP_INT *)dividend, -1, d_leading_zeros);
-    const lmp_double_limb_t dividend_foll = MP_INT_left_shift_load((MP_INT *)dividend, -2, d_leading_zeros);
-    if (dividend_head < d_high) {
-      overflow = false;
-    } else {
-      lmp_limb_t q = lmp_fast_quotient(dividend_head, dividend_foll, d);
-      MP_INT_abs_mul_limb(&INTERVAL, (MP_INT *)divisor, q, allocator);
-      if (!MP_INT_abs_offset_ge((MP_INT *)dividend, &INTERVAL, size_quotient - 1)) {
-        MP_INT_abs_sub_offset(&INTERVAL, &INTERVAL, (MP_INT *)divisor, 0, allocator);
-        q --;
-      }
-      MP_INT_abs_sub_offset((MP_INT *)dividend, (MP_INT *)dividend, &INTERVAL, size_quotient - 1, allocator);
-      quotient->limbs[size_quotient - 1] = q;
-    }
-  }
-  const lmp_size_t sub_offset = size_quotient - 1 - overflow;
-  for (lmp_size_t i = overflow; i < size_quotient; i++) {
-    const lmp_size_t load_index = size_dividend - 2;
-    const lmp_size_t curr_q_idx = size_quotient - 1 - i;
-    lmp_double_limb_t dividend_head = MP_INT_left_shift_load_double((MP_INT *)dividend, load_index, d_leading_zeros);
-    lmp_double_limb_t dividend_foll = MP_INT_left_shift_load((MP_INT *)dividend, load_index - 1, d_leading_zeros);
-    if (dividend_head < d_high) {
-      quotient->limbs[curr_q_idx] = 0;
-      MP_INT_left_shift((MP_INT *)dividend, LMP_LIMB_BIT, allocator);
-      dividend->exp-= 1;
-      continue;
-    }
-    if (dividend_head > d) { // maybe never be reached
-      MP_INT_abs_sub_offset((MP_INT *)dividend, (MP_INT *)dividend, (MP_INT *)divisor, sub_offset, allocator);
-      quotient->limbs[curr_q_idx + 1] += 1;
-      dividend_head = MP_INT_left_shift_load_double((MP_INT *)dividend, load_index, d_leading_zeros);
-      dividend_foll = MP_INT_left_shift_load((MP_INT *)dividend, load_index - 1, d_leading_zeros);
-    }
-    lmp_limb_t q = lmp_fast_quotient(dividend_head, dividend_foll, d);
-    if (q == 0 && MP_INT_abs_offset_ge((MP_INT *)dividend, (MP_INT *)divisor, curr_q_idx)) { q += 1; }
-
-    MP_INT_abs_mul_limb(&INTERVAL, (MP_INT *)divisor, q, allocator);
-    if (!MP_INT_abs_offset_ge((MP_INT *)dividend, &INTERVAL, curr_q_idx)) {
-      MP_INT_abs_sub_offset(&INTERVAL, &INTERVAL, (MP_INT *)divisor, 0, allocator);
-      q -= 1;
-    }
-    MP_INT_abs_sub_offset((MP_INT *)dividend, (MP_INT *)dividend, &INTERVAL, sub_offset, allocator);
-    MP_INT_clamp((MP_INT *)dividend);
-    quotient->limbs[curr_q_idx] = q;
-
-    if (dividend->size == 0) {
-      for (lmp_size_t j = 0; j < curr_q_idx; j ++) {
-        quotient->limbs[j] = 0;
-      }
-      dividend->exp = 0;
-      break;
-    }
-    MP_INT_left_shift((MP_INT *)dividend, LMP_LIMB_BIT, allocator);
-    dividend->exp-= 1;
-  }
-  MP_INT_clear(&INTERVAL, allocator);
-  MP_FLOAT_tidy(quotient);
-  MP_FLOAT_tidy(dividend);
-}
-
-_SHARED_API void MP_FLOAT_divmod(MP_FLOAT *restrict dividend,const MP_FLOAT *restrict divisor,
-                                 MP_FLOAT *restrict quotient, const Allocator *allocator) {
+inline void MP_FLOAT_divmod_special(MP_FLOAT *restrict dividend,const MP_FLOAT *restrict divisor,
+                             MP_FLOAT *restrict quotient, const Allocator *) {
   if (divisor->size == 0) {
     if (divisor->exp == MP_NUMBER_NAN) { quotient->size = 0; quotient->exp = MP_NUMBER_NAN; return; }
     const lmp_exp_t sgn_dividend = sgn(dividend->exp);
@@ -407,7 +372,68 @@ _SHARED_API void MP_FLOAT_divmod(MP_FLOAT *restrict dividend,const MP_FLOAT *res
       default: { quotient->size = 0; quotient->exp = MP_NUMBER_NAN; return; }
     }
   }
+  MP_FLOAT_tidy(dividend);
+  MP_FLOAT_tidy(quotient);
+}
+
+inline void MP_FLOAT_mul(MP_FLOAT *restrict rop, const MP_FLOAT *op1, const MP_FLOAT *op2, const Allocator *allocator) {
+  if (!op1->size || !op2->size) { return MP_FLOAT_mul_special(rop, op1, op2, allocator); }
+  MP_FLOAT_normal_abs_mul(rop, op1, op2, allocator);
+  rop->size = sgn(op1->size) * sgn(op2->size) * abs(rop->size);
+  MP_FLOAT_tidy(rop);
+}
+
+inline void MP_FLOAT_add(MP_FLOAT *rop, const MP_FLOAT *op1, const MP_FLOAT * op2, const Allocator *allocator) {
+  if (!op1->size || !op2->size) { return MP_FLOAT_add_special(rop, op1, op2, allocator); }
+  const lmp_size_t sgn1 = sgn(op1->size);
+  const lmp_size_t sgn2 = sgn(op2->size);
+  if (sgn1 == sgn2) {
+    MP_FLOAT_normal_abs_add(rop, op1, op2, allocator);
+    rop->size = sgn1 * abs(rop->size);
+  } else if (MP_FLOAT_abs_cmp(op1, op2) > 0) {
+    MP_FLOAT_normal_abs_sub(rop, op1, op2, allocator);
+    rop->size = sgn1 * abs(rop->size);
+  } else {
+    MP_FLOAT tmp = {};
+    MP_FLOAT_init(&tmp, abs(op1->size), allocator);
+    MP_FLOAT_copy(&tmp, op1, allocator);
+    if (rop != op2) { MP_FLOAT_copy(rop, op2, allocator); }
+    MP_FLOAT_normal_abs_sub(rop, rop, &tmp, allocator);
+    rop->size = - sgn1 * abs(rop->size);
+    MP_FLOAT_clear(&tmp, allocator);
+  }
+  MP_FLOAT_tidy(rop);
+}
+
+inline void MP_FLOAT_sub(MP_FLOAT *rop, const MP_FLOAT *op1, const MP_FLOAT * restrict op2, const Allocator *allocator) {
+  if (!op1->size || !op2->size) { return MP_FLOAT_sub_special(rop, op1, op2, allocator); }
+  const lmp_size_t sgn1 = sgn(op1->size);
+  const lmp_size_t sgn2 = sgn(op2->size);
+  if (sgn1 != sgn2) {
+    MP_FLOAT_normal_abs_add(rop, op1, op2, allocator);
+    rop->size = sgn1 * abs(rop->size);
+  } else if (MP_FLOAT_abs_cmp(op1, op2) > 0) {
+    MP_FLOAT_normal_abs_sub(rop, op1, op2, allocator);
+    rop->size = sgn1 * abs(rop->size);
+  } else {
+    MP_FLOAT tmp = {};
+    MP_FLOAT_init(&tmp, abs(op1->size), allocator);
+    MP_FLOAT_copy(&tmp, op1, allocator);
+    if (rop != op2) { MP_FLOAT_copy(rop, op2, allocator); }
+    MP_FLOAT_normal_abs_sub(rop, rop, &tmp, allocator);
+    rop->size = - sgn1 * abs(rop->size);
+    MP_FLOAT_clear(&tmp, allocator);
+  }
+  MP_FLOAT_tidy(rop);
+}
+
+void MP_FLOAT_divmod(MP_FLOAT *restrict dividend,const MP_FLOAT *restrict divisor,
+                     MP_FLOAT *restrict quotient, const Allocator *allocator) {
+  if (!dividend->size || !divisor->size) {
+    return MP_FLOAT_divmod_special(dividend, divisor, quotient, allocator);
+  }
   if (quotient->prec == 0) { quotient->size = 0; quotient->exp = MP_NUMBER_ZERO; return; }
+  const int32_t sgn_divisor = sgn(divisor->size);
   const int32_t sgn_dividend = sgn(dividend->size);
   const int32_t sgn_quotient = sgn_dividend * sgn_divisor;
 

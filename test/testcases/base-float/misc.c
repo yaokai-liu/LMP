@@ -18,7 +18,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
  * Project Name: LMP
- * Module Name: test/testcases/base-number
+ * Module Name: test/testcases/base-float
  * Filename: misc.c
  * Creator: Yaokai Liu
  * Create Date: 2026-11-02
@@ -117,7 +117,7 @@ START_TEST(test_MP_BASE_INT_7) {
 }
 END_TEST
 
-Suite *MP_TEST_base_number_misc_suite()
+Suite *MP_TEST_base_float_misc_suite()
 {
   Suite *s = suite_create("abs_sub_offset");
   TCase *tc = tcase_create("mp_type_all");
