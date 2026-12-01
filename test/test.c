@@ -54,6 +54,18 @@ int main()
   srunner_add_suite(sr, MP_TEST_float_misc_suite());
   srunner_add_suite(sr, MP_TEST_float_mul_base_exp_suite());
 
+  srunner_add_suite(sr, MP_TEST_base_int_add_suite());
+  srunner_add_suite(sr, MP_TEST_base_int_sub_suite());
+  srunner_add_suite(sr, MP_TEST_base_int_left_shift_suite());
+  srunner_add_suite(sr, MP_TEST_base_int_right_shift_suite());
+  srunner_add_suite(sr, MP_TEST_base_int_abs_mul_limb_suite());
+  srunner_add_suite(sr, MP_TEST_base_int_abs_add_limb_suite());
+  srunner_add_suite(sr, MP_TEST_base_int_abs_sub_limb_suite());
+  srunner_add_suite(sr, MP_TEST_base_int_abs_mul_suite());
+  srunner_add_suite(sr, MP_TEST_base_int_misc_suite());
+  srunner_add_suite(sr, MP_TEST_base_int_cmp_suite());
+  srunner_add_suite(sr, MP_TEST_base_int_abs_divmod_suite());
+
   srunner_add_suite(sr, MP_TEST_base_float_add_suite());
   srunner_add_suite(sr, MP_TEST_base_float_sub_suite());
   srunner_add_suite(sr, MP_TEST_base_float_mul_suite());

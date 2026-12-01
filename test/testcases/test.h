@@ -64,6 +64,18 @@ Suite *MP_TEST_float_divmod_suite();
 Suite *MP_TEST_float_misc_suite();
 Suite *MP_TEST_float_mul_base_exp_suite();
 
+Suite *MP_TEST_base_int_add_suite();
+Suite *MP_TEST_base_int_sub_suite();
+Suite *MP_TEST_base_int_left_shift_suite();
+Suite *MP_TEST_base_int_right_shift_suite();
+Suite *MP_TEST_base_int_abs_mul_limb_suite();
+Suite *MP_TEST_base_int_abs_add_limb_suite();
+Suite *MP_TEST_base_int_abs_sub_limb_suite();
+Suite *MP_TEST_base_int_abs_mul_suite();
+Suite *MP_TEST_base_int_misc_suite();
+Suite *MP_TEST_base_int_cmp_suite();
+Suite *MP_TEST_base_int_abs_divmod_suite();
+
 Suite *MP_TEST_base_float_add_suite();
 Suite *MP_TEST_base_float_sub_suite();
 Suite *MP_TEST_base_float_mul_suite();

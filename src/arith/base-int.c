@@ -49,7 +49,7 @@ inline unsigned int ALWAYS_INLINE MP_BASE_NUMBER_leading_zeros(const MP_BASE_NUM
   const lmp_limb_t val = mp_val->limbs[size - 1];
 
   unsigned int count = 0;
-  lmp_half_limb_t t = mp_val->BASE.limb_val / mp_val->BASE.base;
+  lmp_limb_t t = mp_val->BASE.limb_val / mp_val->BASE.base;
   while (t > val) { t /= mp_val->BASE.base; count ++; }
   return count;
 }
@@ -100,8 +100,8 @@ void MP_BASE_INT_abs_mul_limb(MP_BASE_NUMBER *dest, const MP_BASE_NUMBER *op, co
   lmp_limb_t carry = 0;
   for (int32_t i = 0; i < size; i++) {
     const lmp_double_limb_t prod = (lmp_double_limb_t) op->limbs[i] * val + carry;
-    carry = (lmp_limb_t)(prod / dest->BASE.limb_val);
-    dest->limbs[i] = (lmp_limb_t) prod % dest->BASE.limb_val;
+    carry = prod / dest->BASE.limb_val;
+    dest->limbs[i] = prod % dest->BASE.limb_val;
   }
   if (carry) {
     MP_BASE_NUMBER_realloc(dest, size + 1, allocator);
@@ -130,7 +130,7 @@ void MP_BASE_INT_abs_add_limb(MP_BASE_NUMBER *dest, const MP_BASE_NUMBER *op, co
   if (carry) {
     MP_BASE_NUMBER_realloc(dest, size + 1, allocator);
     dest->limbs[size] = 1;
-    dest->size = sgn(dest->size) * (size + 1);
+    dest->size = size + 1;
   } else {
     dest->limbs[size] = 0;
     dest->size = size;
@@ -161,14 +161,14 @@ void MP_BASE_INT_abs_sub_limb(MP_BASE_NUMBER *dest, const MP_BASE_NUMBER *op, co
   }
   bool borrow = op->limbs[0] < val;
   if (borrow) {
-    dest->limbs[0] += op->BASE.limb_val - val;
+    dest->limbs[0] = op->limbs[0] + (op->BASE.limb_val - val);
   } else {
     dest->limbs[0] = op->limbs[0] - val;
   }
   for (int32_t i = 1; i < size; i++) {
     const bool new_borrow = op->limbs[i] < borrow;
     if (new_borrow) {
-      dest->limbs[i] += op->BASE.limb_val - borrow;
+      dest->limbs[i] = op->limbs[0] + (op->BASE.limb_val - borrow);
     } else {
       dest->limbs[i] = op->limbs[i] - borrow;
     }
@@ -242,11 +242,11 @@ void MP_BASE_INT_abs_sub_offset(MP_BASE_NUMBER *rop, const MP_BASE_NUMBER *op1, 
   bool borrow = 0;
   for (int32_t i = offset; i < size1; i++) {
     const lmp_limb_t val1 = op1->limbs[i];
-    const lmp_limb_t val2 = (i - offset < size2) ? op2->limbs[i - offset] : 0;
-    rop->limbs[i] = val1 > val2 + borrow ? val1 - (val2 + borrow) : rop->BASE.limb_val - val2 + borrow + val1;
-    borrow = val1 < val2 || (val1 == val2 && borrow);
+    const lmp_limb_t val2 = (i - offset < size2 ? op2->limbs[i - offset] : 0)  + borrow;
+    rop->limbs[i] = val1 >= val2 ? val1 - val2 : rop->BASE.limb_val - val2 + val1;
+    borrow = val1 < val2;
   }
-  rop->size = op1->limbs[size1 - 1] ? size1 : (size1 - 1);
+  rop->size = rop->limbs[size1 - 1] ? size1 : (size1 - 1);
 }
 
 void MP_BASE_INT_abs_divmod(MP_BASE_NUMBER *restrict dividend,const MP_BASE_NUMBER *restrict divisor,
@@ -330,8 +330,9 @@ void MP_BASE_INT_abs_divmod(MP_BASE_NUMBER *restrict dividend,const MP_BASE_NUMB
     quotient->limbs[curr_q_idx] = q;
   }
   MP_BASE_NUMBER_clear(&INTERVAL, allocator);
+  MP_BASE_INT_clamp(quotient);
+  MP_BASE_INT_clamp(dividend);
 }
-
 
 void MP_BASE_INT_mul_limb(MP_BASE_INT *dest, const MP_BASE_INT *op, lmp_limb_t val, const Allocator *allocator) {
   MP_BASE_INT_abs_mul_limb(dest, op, val, allocator);
@@ -357,10 +358,10 @@ void MP_BASE_INT_add_limb(MP_BASE_INT *dest, const MP_BASE_INT *op, lmp_limb_t v
       }
     }
     MP_BASE_INT_abs_sub_limb(dest, op, val, allocator);
-    dest->size = - abs(dest->size);
+    dest->size = - dest->size;
   } else {
     MP_BASE_INT_abs_add_limb(dest, op, val, allocator);
-    dest->size = abs(dest->size);
+    dest->size = dest->size;
   }
 }
 

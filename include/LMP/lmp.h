@@ -59,17 +59,23 @@ typedef uint256_t lmp_quarter_limb_t;
 #define DEC_LIMB_WIDTH          19
 #define OCT_LIMB_WIDTH          21
 #define BIN_LIMB_WIDTH          64
-#define HEX_LIMB_VAL            LMP_LIMB_VAL
+#define HEX_LIMB_VAL            (((lmp_double_limb_t)1) << (HEX_LIMB_WIDTH*4))
 #define DEC_LIMB_VAL            ((lmp_double_limb_t)1'0000'0000'0000'0000'000ULL)
-#define OCT_LIMB_VAL            ((lmp_double_limb_t)0x8000'0000'0000'0000ULL)
-#define BIN_LIMB_VAL            HEX_LIMB_VAL
+#define OCT_LIMB_VAL            (((lmp_double_limb_t)1) << (OCT_LIMB_WIDTH*3))
+#define BIN_LIMB_VAL            (((lmp_double_limb_t)1) << BIN_LIMB_WIDTH)
 #endif
+#define LMP_LIMB_VAL          (((lmp_double_limb_t)1) << LMP_LIMB_BIT)
 #define LMP_LIMB_SIZE         (sizeof(lmp_limb_t))
 #define LMP_LIMB_BIT          (LMP_LIMB_SIZE * CHAR_BIT)
 #define LMP_LIMB_MAX          (~(lmp_limb_t)0)
 #define LMP_HALF_LIMB_MAX     (~(lmp_half_limb_t)0)
 #define LMP_DOUBLE_LIMB_MAX   (~(lmp_double_limb_t)0)
-#define LMP_LIMB_VAL          (((lmp_double_limb_t)1) << LMP_LIMB_BIT)
+
+#define HEX_LIMB_MAX          (HEX_LIMB_VAL - 1)
+#define DEC_LIMB_MAX          (DEC_LIMB_VAL - 1)
+#define OCT_LIMB_MAX          (OCT_LIMB_VAL - 1)
+#define BIN_LIMB_MAX          (BIN_LIMB_VAL - 1)
+
 // MP_NUMBER_ZERO multiplied by any number except MP_NUMBER_NAN is MP_NUMBER_ZERO
 // (including ±MP_NUMBER_INF and ±MP_NUMBER_INS).
 // Note: MP_NUMBER_ZERO / MP_NUMBER_ZERO = MP_NUMBER_NAN.

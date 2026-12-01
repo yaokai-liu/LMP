@@ -82,7 +82,6 @@ static bool isOctDigital(const char *pText) { return ('0' <= pText[0] && pText[0
 static bool isDecDigital(const char *pText) { return ('0' <= pText[0] && pText[0] <= '9'); }
 static bool isHexDigital(const char *pText) { return isDecDigital(pText) || isHexLetter(pText); }
 
-uint32_t stridx_o(char chr, const char * str);
 static uint32_t strcmp_o(const char * str1, const char * str2);
 static uint32_t try_special_number(const char *input, MP_NUM_TYPE *type, MP_BASE_NUMBER *NUMBER, bool negative);
 
@@ -416,12 +415,6 @@ inline uint32_t try_special_number(const char *input, MP_NUM_TYPE *type, MP_BASE
   return 0;
 }
 
-inline uint32_t stridx_o(const char chr, const char * const str) {
-  if (!str) { return -1; }
-  int len = 0;
-  while (chr != str[len] && str[len]) { len++; }
-  return len;
-}
 inline uint32_t strcmp_o(const char *const str1, const char * const str2) {
   uint32_t i = 0;
   while (str1[i] && str2[i] && (str1[i] == str2[i])) { i++; }
@@ -436,10 +429,7 @@ uint32_t LMP_parse_base_number(const char * const input, MP_NUM_TYPE *type,
                                MP_BASE_NUMBER *NUMBER, const Allocator * const allocator) {
   const char *pText = input;
   const bool negative = ('-' == *pText);
-  if (isSign(pText)) {
-    pText++;
-    while (*pText == ' ' || *pText == '\t') { pText++; }
-  }
+  if (isSign(pText)) { pText++; while (*pText == ' ' || *pText == '\t') { pText++; } }
   uint32_t adic_type = ADIC_TYPE_10;
   if (isDecDigital(pText)) {
     if (*pText == '0') {
@@ -458,5 +448,5 @@ uint32_t LMP_parse_base_number(const char * const input, MP_NUM_TYPE *type,
   const uint32_t length = try_special_number(pText, type, NUMBER, negative);
   if (length == 0) { return 0; }
   allocator->memcpy(&NUMBER->BASE, &BASE_LIMB_DATA[adic_type].BASE, sizeof(MP_BASE));
-  return length;
+  return pText - input + length;
 }

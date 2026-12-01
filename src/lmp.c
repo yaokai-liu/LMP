@@ -360,8 +360,15 @@ inline lmp_limb_t MP_BASE_NUMBER_left_shift_load(const MP_BASE_NUMBER *mp_val, c
   if (width == 0) { return MP_BASE_INT_get_limb(mp_val, index); }
   const lmp_limb_t mul = lmp_fast_pow(mp_val->BASE.base, width);
   const lmp_limb_t div = mp_val->BASE.limb_val / mul;
-  lmp_double_limb_t limb1 = MP_BASE_INT_get_limb(mp_val, index - 1);
-  lmp_double_limb_t limb2 = MP_BASE_INT_get_limb(mp_val, index    );
+  const lmp_size_t size = abs(mp_val->size);
+  lmp_double_limb_t limb1, limb2;
+  if (index >= 0) {
+    limb1 = 0 <= index - 1 && index - 1 < size ?mp_val->limbs[index - 1] : 0;
+    limb2 = 0 <= index     && index     < size ?mp_val->limbs[index    ] : 0;
+  } else {
+    limb1 = 0 <= (size + index) - 1 && (size + index) - 1 < size ?mp_val->limbs[index - 1] : 0;
+    limb2 = 0 <= (size + index)     && (size + index)     < size ?mp_val->limbs[index    ] : 0;
+  }
   return (limb2 * mul) % mp_val->BASE.limb_val + limb1 / div;
 }
 
@@ -370,9 +377,17 @@ inline lmp_double_limb_t MP_BASE_NUMBER_left_shift_load_double(const MP_BASE_NUM
   if (width == 0) { return MP_BASE_INT_get_double_limbs(mp_val, index); }
   const lmp_limb_t mul = lmp_fast_pow(mp_val->BASE.base, width);
   const lmp_limb_t div = mp_val->BASE.limb_val / mul;
-  lmp_double_limb_t limb1 = MP_BASE_INT_get_limb(mp_val, index - 1);
-  lmp_double_limb_t limb2 = MP_BASE_INT_get_limb(mp_val, index    );
-  lmp_double_limb_t limb3 = MP_BASE_INT_get_limb(mp_val, index + 1);
+  const lmp_size_t size = abs(mp_val->size);
+  lmp_double_limb_t limb1, limb2, limb3;
+  if (index >= 0) {
+    limb1 = 0 <= index - 1 && index - 1 < size ?mp_val->limbs[index - 1] : 0;
+    limb2 = 0 <= index     && index     < size ?mp_val->limbs[index    ] : 0;
+    limb3 = 0 <= index + 1 && index + 1 < size ?mp_val->limbs[index + 1] : 0;
+  } else {
+    limb1 = 0 <= size + index - 1 && size + index - 1 < size ?mp_val->limbs[size + index - 1] : 0;
+    limb2 = 0 <= size + index     && size + index     < size ?mp_val->limbs[size + index    ] : 0;
+    limb3 = 0 <= size + index + 1 && size + index + 1 < size ?mp_val->limbs[size + index + 1] : 0;
+  }
   limb3 = (limb3 * mul) % mp_val->BASE.limb_val + limb2 / div;
   limb2 = (limb2 * mul) % mp_val->BASE.limb_val + limb1 / div;
   return limb3 * mp_val->BASE.limb_val + limb2;
