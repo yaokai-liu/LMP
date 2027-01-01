@@ -25,7 +25,7 @@
  * Copyright (c) 2026 Yaokai Liu. All rights reserved.
  **/
 
-#include "LMP/arith.h"
+#include <LMP/arith.h>
 #include <extbit.h>
 #include "limb.h"
 #include "mp-base-number.h"
@@ -187,7 +187,7 @@ inline void MP_BASE_INT_abs_mul(MP_BASE_NUMBER *rop, const MP_BASE_NUMBER *op1,
   MP_BASE_NUMBER_realloc(rop, size1 + size2, allocator);
 
   if (size1 + size2 > USING_NTT_SIZE) {
-    // TODO: use NTT
+    /* TODO: use NTT */
   }
 
   lmp_limb_t *const res_limbs = rop->limbs;
@@ -304,7 +304,7 @@ void MP_BASE_INT_abs_divmod(MP_BASE_NUMBER *restrict dividend,const MP_BASE_NUMB
       quotient->limbs[curr_q_idx] = 0;
       continue;
     }
-    if (n > d) { // maybe never be reached
+    if (n > d) { /* maybe never be reached */
       MP_BASE_INT_abs_sub_offset(dividend, dividend, divisor, curr_q_idx, allocator);
       quotient->limbs[curr_q_idx + 1] += 1;
       n = MP_BASE_NUMBER_left_shift_load_double(dividend, load_index, d_leading_zeros);

@@ -25,9 +25,9 @@
  * Copyright (c) 2026 Yaokai Liu. All rights reserved.
  **/
 
-#include "LMP/parse.h"
-#include "LMP/spec.h"
-#include "LMP/arith.h"
+#include <LMP/parse.h>
+#include <LMP/spec.h>
+#include <LMP/arith.h>
 #include <allocator.h>
 
 #include "arith/mp-base-number.h"
@@ -107,7 +107,7 @@ static const struct {
                         .limb_parser = limb_digit_parse_adic2 , .digit_checker = isBinDigital },
 };
 
-// [a-fA-F0-9'_]+
+/* [a-fA-F0-9'_]+ */
 inline void limb_digit_parse_adic16(const struct limb_pos *pos, lmp_limb_t *value) {
   for (const char *pText = pos->start; pText < pos->end; pText ++) {
     uint32_t val = 0;
@@ -123,7 +123,7 @@ inline void limb_digit_parse_adic16(const struct limb_pos *pos, lmp_limb_t *valu
     *value = ((*value) << 4) + val;
   }
 }
-// [0-9'_]+
+/* [0-9'_]+ */
 inline void limb_digit_parse_adic10(const struct limb_pos *pos, lmp_limb_t *value) {
   for (const char *pText = pos->start; pText < pos->end; pText ++) {
     uint32_t val = 0;
@@ -135,7 +135,7 @@ inline void limb_digit_parse_adic10(const struct limb_pos *pos, lmp_limb_t *valu
     *value = (*value) * 10 + val;
   }
 }
-// [0-7'_]+
+/* [0-7'_]+ */
 inline void limb_digit_parse_adic8(const struct limb_pos *pos, lmp_limb_t *value) {
   for (const char *pText = pos->start; pText < pos->end; pText ++) {
     uint32_t val = 0;
@@ -147,7 +147,7 @@ inline void limb_digit_parse_adic8(const struct limb_pos *pos, lmp_limb_t *value
     *value = ((*value) << 3) + val;
   }
 }
-// [01'_]+
+/* [01'_]+ */
 inline void limb_digit_parse_adic2(const struct limb_pos *pos, lmp_limb_t *value) {
   for (const char *pText = pos->start; pText < pos->end; pText ++) {
     uint32_t val = 0;
@@ -160,7 +160,7 @@ inline void limb_digit_parse_adic2(const struct limb_pos *pos, lmp_limb_t *value
   }
 }
 
-// <REPR>?([lL]{0,2}|[0-9]+)<REPR>?\<standard\>
+/* <REPR>?([lL]{0,2}|[0-9]+)<REPR>?\<standard\> */
 inline uint32_t LMP_parse_num_suffix(const char *const input, const bool is_float, const uint32_t adic_type,
                                      MP_NUM_TYPE *const num_type) {
   const char *pText = input;
@@ -175,9 +175,9 @@ inline uint32_t LMP_parse_num_suffix(const char *const input, const bool is_floa
   /***************************************************/
   /************** suffix parse ***********************/
   /***************************************************/
-  // first <REPR>
+  /* first <REPR> */
   if (startswithLetter(pText) && !isSizeHinter(pText)) { repr_chr = *pText; pText ++; }
-  // size
+  /* size */
   if (isSizeHinter(pText)) { size += (1 << bitsof(uint16_t)); pText ++;
     if (isSizeHinter(pText)) { size += (1 << bitsof(uint16_t));  pText ++; }
   } else if (repr_chr && isDecDigital(pText)) {
@@ -192,11 +192,11 @@ inline uint32_t LMP_parse_num_suffix(const char *const input, const bool is_floa
     limb_digit_parse_adic10(&curr_limb, &size);
     size &= UINT16_MAX;
   }
-  // second <REPR>
+  /* second <REPR> */
   if (!repr_chr && startswithLetter(pText) && !isSizeHinter(pText)) { repr_chr = *pText; pText ++; }
   if (isDecmier(&repr_chr) && adic_type != ADIC_TYPE_10 && is_float) { repr_chr = 'F'; }
   if (!repr_chr) { repr_chr = is_float ? 'F' : 'S'; }
-  // standard
+  /* standard */
   const char *pText_back = pText;
   if (isLAngleBracket(pText)) {
     pText ++;
@@ -226,7 +226,7 @@ inline uint32_t LMP_parse_num_suffix(const char *const input, const bool is_floa
   /***************************************************/
   /************** suffix compose *********************/
   /***************************************************/
-  // stdd
+  /* stdd */
   if (stdd_id == MP_NUM_UNKNOWN_STANDARD) {
     if (size > 0) {
       if (is_float) { stdd_id = MP_NUM_IEEE754_STANDARD; stdd_index = MP_NUM_FLOAT_STD_IEEE754; }
@@ -234,9 +234,9 @@ inline uint32_t LMP_parse_num_suffix(const char *const input, const bool is_floa
     } else { stdd_id = MP_NUM_LMP_STANDARD; stdd_index = MP_NUM_INT_STD_LMP; }
   }
   auto const STD_REPR = STD_REPR_LIST[stdd_index];
-  // size
+  /* size */
   if (size > UINT16_MAX) { size >>= bitsof(uint16_t); size = (size > 1) ? STD_REPR.LL : STD_REPR.L; }
-  // repr
+  /* repr */
   uint8_t repr = MP_NUM_REPR_NONE;
   for (uint32_t i = 0; i < STD_REPR.count; i++) {
     auto const item = STD_REPR.items[i];
@@ -250,16 +250,15 @@ inline uint32_t LMP_parse_num_suffix(const char *const input, const bool is_floa
   return pText - input;
 }
 
-//
-// switch @adic_type:
-//    case ADIC_TYPE_16:
-//        [a-fA-F0-9]+(\.[a-fA-F0-9]+([pP][+-]?[0-9]+)?)?((REPR)?([lL]{0,2}|[0-9]+)(REPR)?<standard>?)
-//    case ADIC_TYPE_2 :
-//        [01]+(\.[01]+([pPeE][+-]?[0-9]+)?)?((REPR)?([lL]{0,2}|[0-9]+)(REPR)?<standard>?)
-//    case ADIC_TYPE_8 :
-//        [0-7]+(\.[0-7]+([pPeE][+-]?[0-9]+)?)?((REPR)?([lL]{0,2}|[0-9]+)(REPR)?<standard>?)
-//    case ADIC_TYPE_10:
-//        [0-9]+(\.[0-9]+([pPeE][+-]?[0-9]+)?)?((REPR)?([lL]{0,2}|[0-9]+)(REPR)?<standard>?)
+/* switch @adic_type:
+ *    case ADIC_TYPE_16:
+ *        [a-fA-F0-9]+(\.[a-fA-F0-9]+([pP][+-]?[0-9]+)?)?((REPR)?([lL]{0,2}|[0-9]+)(REPR)?<standard>?)
+ *    case ADIC_TYPE_2 :
+ *        [01]+(\.[01]+([pPeE][+-]?[0-9]+)?)?((REPR)?([lL]{0,2}|[0-9]+)(REPR)?<standard>?)
+ *    case ADIC_TYPE_8 :
+ *        [0-7]+(\.[0-7]+([pPeE][+-]?[0-9]+)?)?((REPR)?([lL]{0,2}|[0-9]+)(REPR)?<standard>?)
+ *    case ADIC_TYPE_10:
+ *        [0-9]+(\.[0-9]+([pPeE][+-]?[0-9]+)?)?((REPR)?([lL]{0,2}|[0-9]+)(REPR)?<standard>?) */
 inline uint32_t LMP_parse_num_digits(const char *const input, MP_NUM_TYPE *num_type, MP_BASE_NUMBER *const NUMBER,
                                      const bool negative, const uint32_t adic_type, const Allocator *const allocator) {
   if (!*input) { return 0; }
@@ -421,10 +420,10 @@ inline uint32_t strcmp_o(const char *const str1, const char * const str2) {
   return i;
 }
 
-// [+-]?0[xX][a-fA-F0-9]+(\.[a-fA-F0-9]+([pP][+-]?[0-9]+)?)?((REPR)?([lL]{0,2}|[0-9]+)(REPR)?<standard>?) |
-// [+-]?0[bB][01]+(\.[01]+([pPeE][+-]?[0-9]+)?)?((REPR)?([lL]{0,2}|[0-9]+)(REPR)?<standard>?) |
-// [+-]?0[oO][0-7]+(\.[0-7]+([pPeE][+-]?[0-9]+)?)?((REPR)?([lL]{0,2}|[0-9]+)(REPR)?<standard>?) |
-// [+-]?[0-9]+(\.[0-9]+([pPeE][+-]?[0-9]+)?)?((REPR)?([lL]{0,2}|[0-9]+)(REPR)?<standard>?)
+/* [+-]?0[xX][a-fA-F0-9]+(\.[a-fA-F0-9]+([pP][+-]?[0-9]+)?)?((REPR)?([lL]{0,2}|[0-9]+)(REPR)?<standard>?) |
+ * [+-]?0[bB][01]+(\.[01]+([pPeE][+-]?[0-9]+)?)?((REPR)?([lL]{0,2}|[0-9]+)(REPR)?<standard>?) |
+ * [+-]?0[oO][0-7]+(\.[0-7]+([pPeE][+-]?[0-9]+)?)?((REPR)?([lL]{0,2}|[0-9]+)(REPR)?<standard>?) |
+ * [+-]?[0-9]+(\.[0-9]+([pPeE][+-]?[0-9]+)?)?((REPR)?([lL]{0,2}|[0-9]+)(REPR)?<standard>?) */
 uint32_t LMP_parse_base_number(const char * const input, MP_NUM_TYPE *type,
                                MP_BASE_NUMBER *NUMBER, const Allocator * const allocator) {
   const char *pText = input;

@@ -27,8 +27,8 @@
 
 #ifndef LMP_PARSE_H
 #define LMP_PARSE_H
-#include "lmp.h"
-#include "spec.h"
+#include <LMP/lmp.h>
+#include <LMP/spec.h>
 
 #ifndef LMP_PARSE_ALLOC_SCALE
 #define LMP_PARSE_ALLOC_SCALE 4
@@ -40,6 +40,9 @@
 #define LMP_PARSE_PREC_MAX  UINT16_MAX
 #endif
 
+/**
+ * @brief Bitmask flags controlling which components of a literal the parser accepts.
+ */
 enum LMP_PARSE_MODE_TYPE : uint8_t {
   LMP_PARSE_NO_SIGN     = 0b1110'1111,
   LMP_PARSE_NO_SEPA     = 0b1101'1111,
@@ -51,6 +54,10 @@ enum LMP_PARSE_MODE_TYPE : uint8_t {
   LMP_PARSE_NO_SUFFIX   = 0b1111'0000,
   LMP_PARSE_NO_DRESS    = 0b0000'0000
 };
+
+/**
+ * @brief The base of the numeric literal detected by the parser.
+ */
 enum LMP_PARSE_ADIC_TYPE : uint8_t {
   ADIC_TYPE_NONE,
   ADIC_TYPE_16,
@@ -59,19 +66,32 @@ enum LMP_PARSE_ADIC_TYPE : uint8_t {
   ADIC_TYPE_2 ,
 };
 
-// MP_BASE_NUMBER, number with it adic base.
-// Fixed-capacity mode (caller-provided buffer
-//   If (NUMBER->prec < 0), the parser will NOT allocate or free
-//   limbs. The caller MUST set NUMBER->limbs to a buffer of at
-//   least abs(NUMBER->prec) limbs.
-// Dynamic mode (default):
-//   If (NUMBER->prec >= 0), limbs is allocated by the parser
-//   (and must be freed by the caller via MP_INT_clear).
-// Parse patterns:
-//    [+-]?0[xX][a-fA-F0-9]+(\.[a-fA-F0-9]+([pP][+-]?[0-9]+)?)?(([lL]{0,2}|[0-9]+)((REPR)?<standard>)?) |
-//    [+-]?0[bB][01]+(\.[01]+([pPeE][+-]?[0-9]+)?)?(([lL]{0,2}|[0-9]+)((REPR)?<standard>)?) |
-//    [+-]?0[oO][0-7]+(\.[0-7]+([pPeE][+-]?[0-9]+)?)?(([lL]{0,2}|[0-9]+)((REPR)?<standard>)?) |
-//    [+-]?[0-9]+(\.[0-9]+([pPeE][+-]?[0-9]+)?)?(([lL]{0,2}|[0-9]+)[dD]?((REPR)?<standard>)?)
+/**
+ * @brief Parse a base-number literal string.
+ *
+ * @param input     The null-terminated input string to parse.
+ * @param type      Output: the standard/representation/size encoding of the literal.
+ * @param NUMBER    Output: the parsed @ref MP_BASE_NUMBER value.
+ * @param allocator The allocator used for any dynamic allocation.
+ * @return The number of input characters consumed, or 0 on failure.
+ *
+ * @par Allocation modes
+ * The parsing mode is selected by `NUMBER->prec`:
+ * - Fixed-capacity mode: if `NUMBER->prec < 0`, the parser neither allocates
+ *   nor frees limbs. The caller MUST set `NUMBER->limbs` to a buffer of at
+ *   least `abs(NUMBER->prec)` limbs.
+ * - Dynamic mode (default): if `NUMBER->prec >= 0`, `limbs` is allocated by
+ *   the parser and must be freed by the caller via `MP_INT_clear`.
+ *
+ * @par Parse patterns
+ * The accepted literal grammar is:
+ * @code
+ * [+-]?0[xX][a-fA-F0-9]+(\.[a-fA-F0-9]+([pP][+-]?[0-9]+)?)?(([lL]{0,2}|[0-9]+)((REPR)?<standard>)?)
+ * [+-]?0[bB][01]+(\.[01]+([pPeE][+-]?[0-9]+)?)?(([lL]{0,2}|[0-9]+)((REPR)?<standard>)?)
+ * [+-]?0[oO][0-7]+(\.[0-7]+([pPeE][+-]?[0-9]+)?)?(([lL]{0,2}|[0-9]+)((REPR)?<standard>)?)
+ * [+-]?[0-9]+(\.[0-9]+([pPeE][+-]?[0-9]+)?)?(([lL]{0,2}|[0-9]+)[dD]?((REPR)?<standard>)?)
+ * @endcode
+ */
 _SHARED_API uint32_t LMP_parse_base_number(const char * input, MP_NUM_TYPE *type, MP_BASE_NUMBER *NUMBER, const Allocator *allocator);
 
 #endif //LMP_PARSE_H

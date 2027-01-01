@@ -28,8 +28,8 @@
 #ifndef LMP_TEST_H
 #define LMP_TEST_H
 
-#include "LMP/lmp.h"
-#include "LMP/arith.h"
+#include <LMP/lmp.h>
+#include <LMP/arith.h>
 #include <check.h>
 #include <inttypes.h>
 #define lenof(str_literal) ((sizeof str_literal) - 1)
@@ -88,5 +88,7 @@ Suite *print_suite();
 
 Suite *ieee754_suite();
 Suite *c_int_suite();
+
+Suite *MP_TEST_convert_suite();
 
 #endif //LMP_TEST_H

@@ -27,39 +27,42 @@
 
 #ifndef LMP_FLOAT_H
 #define LMP_FLOAT_H
-#include "LMP/lmp.h"
+#include <LMP/lmp.h>
 #include "mp-int.h"
 
 #define MP_FLOAT_mantissa_abs_mul_limb(dest, op, val, allocator)   MP_INT_abs_mul_limb(MP_FLOAT_mantissa(dest), (MP_INT *)(op), (val), (allocator))
 #define MP_FLOAT_mantissa_abs_add_limb(dest, op, val, allocator)   MP_INT_abs_add_limb(MP_FLOAT_mantissa(dest), (MP_INT *)(op), (val), (allocator))
 #define MP_FLOAT_mantissa_abs_sub_limb(dest, op, val, allocator)   MP_INT_abs_sub_limb(MP_FLOAT_mantissa(dest), (MP_INT *)(op), (val), (allocator))
-// No truncating
-// Allow (op1 == op2)
-// Force set rop->size >= 0
-// Special value may cause unexpected behavior.
-// Always assume abs(op->prec) large enough. In other words,
-// precision of result is sum of that of both op1 and op2.
+/**
+ * @brief Multiply the absolute values of two normal floats.
+ * @note No truncating; allows `op1 == op2`; forces `rop->size >= 0`; special
+ *       values may cause unexpected behavior; always assume `abs(op->prec)` is
+ *       large enough (i.e. the precision of the result is the sum of those of `op1` and `op2`).
+ */
 _LOCAL_API void MP_FLOAT_normal_abs_mul(MP_FLOAT *restrict rop, const MP_FLOAT *op1, const MP_FLOAT *op2, const Allocator *allocator);
-// No truncating
-// Force set rop->size >= 0
-// Allow (rop = op1) or (rop = op2)
-// Special value may cause unexpected behavior.
-// Always assume abs(op->prec) large enough.
+/**
+ * @brief Add the absolute values of two normal floats.
+ * @note No truncating; forces `rop->size >= 0`; allows `rop == op1` or `rop == op2`;
+ *       special values may cause unexpected behavior; always assume `abs(op->prec)` is large enough.
+ */
 _LOCAL_API void MP_FLOAT_normal_abs_add(MP_FLOAT *rop, const MP_FLOAT *op1, const MP_FLOAT *op2, const Allocator *allocator);
-// No truncating
-// Allow (rop = op1)
-// Force set rop->size >= 0
-// Special value may cause unexpected behavior.
-// Always assume abs(op1) >= abs(op2) * pow(LMP_LIMB_VAL, offset)
+/**
+ * @brief Subtract the absolute values of two normal floats.
+ * @note No truncating; allows `rop == op1`; forces `rop->size >= 0`; special
+ *       values may cause unexpected behavior; always assume
+ *       `abs(op1) >= abs(op2) * LMP_LIMB_VAL^offset`.
+ */
 _LOCAL_API void MP_FLOAT_normal_abs_sub(MP_FLOAT *rop, const MP_FLOAT *op1, const MP_FLOAT *restrict op2, const Allocator *allocator);
-// dividend as remainder
-// Force set dividend->size >= 0
-// Force set quotient->size >= 0
-// max precision follow the quotient->prec and not change the quotient->prec.
+/**
+ * @brief Divide two normal floats, leaving the remainder in `dividend`.
+ * @note Forces `dividend->size >= 0` and `quotient->size >= 0`; the maximum
+ *       precision follows `quotient->prec` and does not change `quotient->prec`.
+ */
 _LOCAL_API void MP_FLOAT_normal_abs_divmod(MP_FLOAT *restrict dividend,const MP_FLOAT *restrict divisor,
                                            MP_FLOAT *restrict quotient, const Allocator *allocator);
 
 
+/** @brief Compare the absolute values of two floats. */
 _LOCAL_API int32_t MP_FLOAT_abs_cmp(const MP_FLOAT *op1, const MP_FLOAT *op2);
 #define MP_FLOAT_carry_check(val) MP_INT_carry_check((MP_INT *)(val))
 

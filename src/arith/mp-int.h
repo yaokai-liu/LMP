@@ -27,39 +27,49 @@
 
 #ifndef LMP_INT_H
 #define LMP_INT_H
-#include "LMP/lmp.h"
-// Allow (dest = op)
-// Force set dest->size >= 0
-// Always assume abs(dest->prec) large enough
+#include <LMP/lmp.h>
+/**
+ * @brief Multiply an integer's absolute value by a single limb.
+ * @note Allows `dest == op`; forces `dest->size >= 0`; always assume `abs(dest->prec)` is large enough.
+ */
 _LOCAL_API void MP_INT_abs_mul_limb(MP_INT *dest, const MP_INT *op, lmp_limb_t val, const Allocator *allocator);
-// Allow (dest = op)
-// Force set dest->size >= 0
-// Always assume abs(dest->prec) large enough
+/**
+ * @brief Add a single limb to an integer's absolute value.
+ * @note Allows `dest == op`; forces `dest->size >= 0`; always assume `abs(dest->prec)` is large enough.
+ */
 _LOCAL_API void MP_INT_abs_add_limb(MP_INT *dest, const MP_INT *op, lmp_limb_t val, const Allocator *allocator);
-// Allow (dest = op)
-// Force set dest->size >= 0
-// Always assume abs(dest->prec) large enough
+/**
+ * @brief Subtract a single limb from an integer's absolute value.
+ * @note Allows `dest == op`; forces `dest->size >= 0`; always assume `abs(dest->prec)` is large enough.
+ */
 _LOCAL_API void MP_INT_abs_sub_limb(MP_INT *dest, const MP_INT *op, lmp_limb_t val, const Allocator *allocator);
-// Allow (op1 == op2)
-// Force set rop->size >= 0
-// Always assume abs(rop->prec) large enough
+/**
+ * @brief Multiply two integers' absolute values.
+ * @note Allows `op1 == op2`; forces `rop->size >= 0`; always assume `abs(rop->prec)` is large enough.
+ */
 _LOCAL_API void MP_INT_abs_mul(MP_INT *restrict rop, const MP_INT *op1, const MP_INT *op2, const Allocator *allocator);
-// Allow (rop = op1)
-// Force set rop->size >= 0
-// Always assume abs(rop->prec) large enough
+/**
+ * @brief Add two integers' absolute values with an `offset`.
+ * @note Allows `rop == op1`; forces `rop->size >= 0`; always assume `abs(rop->prec)` is large enough.
+ */
 _LOCAL_API void MP_INT_abs_add_offset(MP_INT *rop, const MP_INT *op1, const MP_INT *restrict op2, int32_t offset, const Allocator *allocator);
-// Allow (rop = op1)
-// Force set rop->size >= 0
-// Always assume abs(rop->prec) large enough
-// Always assume abs(op1) >= abs(op2) * pow(LMP_LIMB_VAL, offset)
+/**
+ * @brief Subtract two integers' absolute values with an `offset`.
+ * @note Allows `rop == op1`; forces `rop->size >= 0`; always assume
+ *       `abs(rop->prec)` is large enough and `abs(op1) >= abs(op2) * LMP_LIMB_VAL^offset`.
+ */
 _LOCAL_API void MP_INT_abs_sub_offset(MP_INT *rop, const MP_INT *op1, const MP_INT *restrict op2, int32_t offset, const Allocator *allocator);
-// dividend as remainder
-// Force set dividend->size >= 0
-// Force set quotient->size >= 0
+/**
+ * @brief Divide two integers' absolute values, leaving the remainder in `dividend`.
+ * @note `dividend` receives the remainder; forces `dividend->size >= 0` and `quotient->size >= 0`.
+ */
 _LOCAL_API void MP_INT_abs_divmod(MP_INT *restrict dividend,const MP_INT *restrict divisor, MP_INT *restrict quotient, const Allocator *allocator);
 
+/** @brief Return whether `val` has any limb exceeding a single limb (carry presence). */
 _LOCAL_API bool MP_INT_carry_check(const MP_INT *val);
+/** @brief Compare the absolute values of two integers. */
 _LOCAL_API int32_t MP_INT_abs_cmp(const MP_INT *op1, const MP_INT *op2);
+/** @brief Return whether `abs(op1) >= abs(op2) * LMP_LIMB_VAL^offset`. */
 _LOCAL_API bool MP_INT_abs_offset_ge(const MP_INT *op1, const MP_INT *op2, int32_t offset);
 
 #endif //LMP_INT_H

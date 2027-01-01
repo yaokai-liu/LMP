@@ -28,7 +28,7 @@
 #include <extbit.h>
 
 #include "limb.h"
-#include "LMP/arith.h"
+#include <LMP/arith.h>
 #include "mp-float.h"
 
 #define max(a, b)   ((a) >  (b) ? (a) :  (b))
@@ -147,7 +147,7 @@ inline void MP_FLOAT_normal_abs_divmod(MP_FLOAT *restrict dividend, const MP_FLO
       dividend->exp-= 1;
       continue;
     }
-    if (dividend_head > d) { // maybe never be reached
+    if (dividend_head > d) { /* maybe never be reached */
       MP_INT_abs_sub_offset((MP_INT *)dividend, (MP_INT *)dividend, (MP_INT *)divisor, sub_offset, allocator);
       quotient->limbs[curr_q_idx + 1] += 1;
       dividend_head = MP_INT_left_shift_load_double((MP_INT *)dividend, load_index, d_leading_zeros);
@@ -180,7 +180,7 @@ inline void MP_FLOAT_normal_abs_divmod(MP_FLOAT *restrict dividend, const MP_FLO
   MP_FLOAT_tidy(dividend);
 }
 
-inline void MP_FLOAT_mul_special(MP_FLOAT *restrict rop, const MP_FLOAT *op1, const MP_FLOAT *op2, const Allocator *allocator) {
+inline void MP_FLOAT_mul_special(MP_FLOAT *restrict rop, const MP_FLOAT *op1, const MP_FLOAT *op2, const Allocator *) {
   if (op1->size == 0) {
     if (op1->exp == MP_NUMBER_NAN) { rop->size = 0; rop->exp = MP_NUMBER_NAN; return; }
     rop->size = 0;

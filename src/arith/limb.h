@@ -27,10 +27,13 @@
 
 #ifndef LMP_LIMB_H
 #define LMP_LIMB_H
-#include "LMP/lmp.h"
+#include <LMP/lmp.h>
 
+/** @brief Compute `base^exp` using fast exponentiation; `base` is a half-limb. */
 _LOCAL_API lmp_limb_t lmp_fast_pow(lmp_half_limb_t base, lmp_exp_t exp);
+/** @brief Fill `dest` with the @ref MP_BASE description for `base`, returning the required limb count. */
 _LOCAL_API lmp_size_t lmp_trans_base(MP_BASE *dest, lmp_half_limb_t base, lmp_size_t size, const Allocator *allocator);
+/** @brief Compute an approximate quotient limb from the top two dividend limbs and the divisor. */
 _LOCAL_API lmp_limb_t lmp_fast_quotient(lmp_double_limb_t dividend, lmp_double_limb_t dividend_follow, lmp_double_limb_t divisor);
 
 #endif //LMP_LIMB_H

@@ -76,154 +76,182 @@ typedef uint256_t lmp_quarter_limb_t;
 #define OCT_LIMB_MAX          (OCT_LIMB_VAL - 1)
 #define BIN_LIMB_MAX          (BIN_LIMB_VAL - 1)
 
-// MP_NUMBER_ZERO multiplied by any number except MP_NUMBER_NAN is MP_NUMBER_ZERO
-// (including ±MP_NUMBER_INF and ±MP_NUMBER_INS).
-// Note: MP_NUMBER_ZERO / MP_NUMBER_ZERO = MP_NUMBER_NAN.
-//
-// Indeterminate infinity rules (∞ - ∞, ∞ / ∞):
-//      MP_NUMBER_INF - MP_NUMBER_INF = MP_NUMBER_NAN (and NEG_INF - NEG_INF)
-//      MP_NUMBER_NEG_INF + MP_NUMBER_INF = MP_NUMBER_NAN
-//      MP_NUMBER_INF + MP_NUMBER_NEG_INF = MP_NUMBER_NAN
-//      ±MP_NUMBER_INF / ±MP_NUMBER_INF = MP_NUMBER_NAN
-//
-// Indeterminate infinitesimal rules (0 * ∞, 0 / 0):
-//      ±MP_NUMBER_INS * ±MP_NUMBER_INF = MP_NUMBER_NAN
-//      ±MP_NUMBER_INS / ±MP_NUMBER_INS = MP_NUMBER_NAN
-//
-// We always treat MP_NUMBER_NEG_INS is same with MP_NUMBER_INS,
-// and always use its absolute value. We apply
-//      MP_NUMBER_NEG_INS + MP_NUMBER_INS = ±MP_NUMBER_INS
-// and  MP_NUMBER_INS + MP_NUMBER_NEG_INS = ±MP_NUMBER_INS.
-// Both positive or negative are correct.
-// The MP_NUMBER_NEG_INS is used for placeholder that users shall
-// not use it.
-//
-// MP_NUMBER_NAN computed with any number (special or normal) is MP_NUMBER_NAN
+/**
+ * @brief Special values that a number may represent when its mantissa is empty.
+ *
+ * These values occupy the exponent field (@ref lmp_exp_t) of a number whose
+ * `size` is zero. The arithmetic rules between them are described below.
+ */
 enum MP_NUMBER_SPECIAL_VALUE_TYPE : lmp_exp_t {
-  MP_NUMBER_ZERO = 0, // exact zero: represents absolute mathematical 0 (no underflow residue)
-  MP_NUMBER_INF, // infinity
-  MP_NUMBER_INS, // infinitesimal
+  /** Exact zero: represents the absolute mathematical 0 (no underflow residue). */
+  MP_NUMBER_ZERO = 0,
+  /** Infinity. */
+  MP_NUMBER_INF,
+  /** Infinitesimal. */
+  MP_NUMBER_INS,
 
-  // In libLMP itself, if a special value is not in
-  // values above or their negative, it will be treated as a NAN.
-  // Users can write custom functions to specify more special values.
+  /**
+   * In libLMP itself, if a special value is not one of the values above or
+   * their negation, it will be treated as a NAN.
+   *
+   * Users can write custom functions to specify more special values.
+   */
 
-  MP_NUMBER_NAN = LMP_EXP_MIN, // not a number
+  /** Not a number. */
+  MP_NUMBER_NAN = LMP_EXP_MIN,
+  /** Negative infinity. */
   MP_NUMBER_NEG_INF = - MP_NUMBER_INF,
+  /** Negative infinitesimal (placeholder; users shall not use it). */
   MP_NUMBER_NEG_INS = - MP_NUMBER_INS,
 };
 
-// INT = sgn(size) * sum(limbs[i] * pow(LMP_LIMB_VAL, i)),
-// here i from 0 to (abs(size) - 1).
-// Notice:
-//    All width here or in functions is respected to the 2 instead of LMP_LIMB_VAL.
+/**
+ * @brief A signed multiple-precision integer.
+ *
+ * The value is
+ * `INT = sgn(size) * sum(limbs[i] * LMP_LIMB_VAL^i)`, with `i` ranging from
+ * `0` to `abs(size) - 1`.
+ *
+ * @note Any width referred to here or in the arithmetic functions is
+ * expressed in bits (in terms of `LMP_LIMB_VAL` being a power of 2), not in
+ * limbs.
+ */
 typedef struct MP_INT {
-  // (prec < 0) means it's a fixed capacity variable.
-  // abs(prec) is how many limbs allowed to use.
+  /**
+   * @brief Allocation capacity for `limbs`.
+   *
+   * A negative `prec` means this is a fixed-capacity variable; `abs(prec)` is
+   * how many limbs are allowed to be used.
+   */
   lmp_prec_t  prec;
-  // (size < 0) means negative number
+  /** @brief Current value length in limbs; a negative `size` means the number is negative. */
   lmp_size_t  size;
-  // little endian
+  /** @brief Mantissa limbs in little-endian order. */
   lmp_limb_t *limbs;
 } MP_INT;
 
-// if (size != 0):
-//    FLOAT = sgn(size) * sum(limbs[i] * pow(LMP_LIMB_VAL, i)) * pow(LMP_LIMB_VAL, exp),
-//    i from 0 to (abs(size) - 1).
-// else:
-//    FLOAT = MP_FLOAT_SPECIAL_VALUE_TYPE(exp)
-//    if (prec > 0) limbs will be released.
-//    In this situation, the 'limbs' will not be used by the library,
-//    users can use this field for other means.
-//    But if this value will interactive in the library's arith part,
-//    especially as result-end, the 'limbs' field would be changed.
-// Promise:
-//    1. The mantissa of given pointer of struct MP_FLOAT is exactly
-//       the data of casting to MP_INT if is not special value.
-//       For exampe, mantissa of 'MP_FLOAT *p_float' is '(MP_INT *)p_float'.
-// Notice:
-//    All width here or in functions is respected to the 2 instead of LMP_LIMB_VAL.
+/**
+ * @brief A signed multiple-precision floating-point value.
+ *
+ * If `size != 0`, the value is
+ * `FLOAT = sgn(size) * sum(limbs[i] * LMP_LIMB_VAL^i) * LMP_LIMB_VAL^exp`,
+ * with `i` from `0` to `abs(size) - 1`.
+ *
+ * If `size == 0`, the value is a special value: `FLOAT = MP_FLOAT_SPECIAL_VALUE_TYPE(exp)`.
+ * In that case `limbs` is not used by the library (and is released when
+ * `prec > 0`); users may repurpose this field for other means. However, if
+ * such a value participates in the library's arithmetic, especially as the
+ * result operand, the `limbs` field may be overwritten.
+ *
+ * @par Promise
+ * The mantissa of the value pointed to by an `MP_FLOAT *` is exactly the data
+ * of casting that pointer to `MP_INT *` when the value is not a special value;
+ * for example the mantissa of `MP_FLOAT *p_float` is `(MP_INT *)p_float`.
+ *
+ * @note Any width referred to here or in the arithmetic functions is
+ * expressed in bits (in terms of `LMP_LIMB_VAL` being a power of 2), not in
+ * limbs.
+ */
 typedef struct MP_FLOAT {
-  // alloc memory size for limbs
-  // (prec < 0) means it's a fixed capacity variable.
-  // abs(prec) is how many limbs allowed to use.
-  // max limbs with out realloc
+  /**
+   * @brief Allocation capacity for `limbs` (maximum limbs without realloc).
+   *
+   * A negative `prec` means this is a fixed-capacity variable; `abs(prec)` is
+   * how many limbs are allowed to be used.
+   */
   lmp_prec_t  prec;
-  // current value size, the mantissa size
-  // (size < 0) means negative number
+  /** @brief Current mantissa length; a negative `size` means the number is negative. */
   lmp_size_t  size;
-  // mantissa limbs, little endian
+  /** @brief Mantissa limbs in little-endian order. */
   lmp_limb_t *limbs;
-  // exponent of 'LMP_FLOAT_VAL';
-  // If (size == 0), this field will be used to represent special value.
+  /**
+   * @brief Exponent of `LMP_LIMB_VAL`.
+   *
+   * If `size == 0`, this field encodes a special value instead.
+   */
   lmp_exp_t   exp;
 } MP_FLOAT;
 
+/**
+ * @brief Description of a positional base used by @ref MP_BASE_NUMBER.
+ */
 typedef struct MP_BASE {
-  // the real base of the number
+  /** @brief The real base of the number. */
   const lmp_half_limb_t base;
-  // max{i: pow(BASE.base, i) <= LMP_LIMB_VAL}
+  /** @brief `max{i : base^i <= LMP_LIMB_VAL}`. */
   const lmp_half_limb_t limb_width;
-  // pow(BASE.base, BASE.limb_width)
+  /** @brief `base^limb_width`. */
   const lmp_limb_t      limb_val;
 } MP_BASE;
-// if (size != 0):
-//    NUMBER = sgn(size) * sum(limbs[i] * pow(BASE.limb_val, i)) * pow(BASE.limb_val, exp),
-//    i from 0 to (abs(size) - 1).
-// else if (BASE.base == 0):
-//    NUMBER is a polynomial.
-//    NUMBER = sgn(exp) * sum(limbs[i] * pow(X,i)),
-//    i from 0 to (abs(size) - 1), i.e. abs(size) = degree(NUMBER) + 1
-// else:
-//    NUMBER = MP_FLOAT_SPECIAL_VALUE_TYPE(exp)
-//    In this situation, the 'limbs' will not be used by the library,
-//    users can use this field for other means.
-//    But if this value will interactive in the library's arith part,
-//    especially as result-end, the 'limbs' field would be changed.
-// if (exp == 0 && size != 0):
-//    Of course it is an integer.
-//    NUMBER = sgn(size) * sum(limbs[i] * pow(BASE.limb_val, i)),
-//    i from 0 to (abs(size) - 1).
-// Promise:
-//    1. limbs[i] < BASE.limb_val (no unsigned int overflow case) < LMP_LIMB_VAL.
-//    2. If and only if (BASE.base == 2), the value of given pointer of
-//       struct MP_BASE_NUMBER is exactly the data of casting to MP_FLOAT.
-//       For exampe, for 'MP_BASE_NUMBER *p_number', if (p_number->BASE.base == 2),
-//       then 'MP_BASE_NUMBER_to_MP_FLOAT(p_number)' is exactly '(MP_FLOAT *)p_number'.
-//       However, for those (BASE.base != 2) but 'BASE.limb_width' divides LMP_LIMB_BIT,
-//       the 'BASE.limb_val' will be 0, which are expected behaviors(unsigned int overflow).
-//       Here the mantissa of number is exactly '(MP_INT *)p_number'.
-//       And We can prove that when the number is an integer, when base is transform in these
-//       making 'BASE.limb_val' be 0, the number need to change nothing on limbs (or mantissa for float)
-//       Users may use these behaviors to decide if do some optimizations.
-// Special behaviors:
-//    1. If (BASE.base == 0): then the base number should be consider a polynomial
-//       that all coeffidents less than LMP_LIMB_VAL.
-//    2. If (BASE.base == 1): then the base number should be consider 0 or ±INF.
-// Notice:
-//    1. All width here or in functions is respected to the BASE.base instead of BASE.limb_val.
-//    2. Users should keep syncing BASE.limb_val and BASE.limb_width. Particalarly, library will always
-//       assume (BASE.limb_val == 0) equivalents to BASE.limb_width divides LMP_LIMB_BIT.
+
+/**
+ * @brief A signed, arbitrary-base floating-point number.
+ *
+ * If `size != 0`, the value is
+ * `NUMBER = sgn(size) * sum(limbs[i] * BASE.limb_val^i) * BASE.limb_val^exp`,
+ * with `i` from `0` to `abs(size) - 1`.
+ *
+ * If `size == 0` and `BASE.base == 0`, the number is a polynomial:
+ * `NUMBER = sgn(exp) * sum(limbs[i] * X^i)`, with `i` from `0` to
+ * `abs(size) - 1` (i.e. `abs(size) = degree(NUMBER) + 1`).
+ *
+ * Otherwise, if `size == 0`, the number is a special value:
+ * `NUMBER = MP_FLOAT_SPECIAL_VALUE_TYPE(exp)`. In that situation `limbs` is
+ * not used by the library (users may repurpose it), but may be overwritten if
+ * the value participates in arithmetic, especially as the result operand.
+ *
+ * If `exp == 0` and `size != 0`, the number is an integer:
+ * `NUMBER = sgn(size) * sum(limbs[i] * BASE.limb_val^i)`, with `i` from `0`
+ * to `abs(size) - 1`.
+ *
+ * @par Promise
+ * -# `limbs[i] < BASE.limb_val` (no unsigned overflow) `< LMP_LIMB_VAL`.
+ * -# If and only if `BASE.base == 2`, the value of a `MP_BASE_NUMBER *` is
+ *    exactly the data of casting it to `MP_FLOAT *`; e.g. for
+ *    `MP_BASE_NUMBER *p_number` with `p_number->BASE.base == 2`,
+ *    `MP_BASE_NUMBER_to_MP_FLOAT(p_number)` is exactly `(MP_FLOAT *)p_number`.
+ *    For bases with `BASE.base != 2` but where `BASE.limb_width` divides
+ *    `LMP_LIMB_BIT`, `BASE.limb_val` is `0` (an expected unsigned overflow),
+ *    and the mantissa is exactly `(MP_INT *)p_number`. One can prove that
+ *    converting an integer between such bases leaves the limbs unchanged.
+ *    Users may exploit these behaviors to decide on optimizations.
+ *
+ * @par Special behaviors
+ * -# If `BASE.base == 0`, the number is a polynomial whose coefficients are all
+ *    strictly less than `LMP_LIMB_VAL`.
+ * -# If `BASE.base == 1`, the number is either 0 or ±INF.
+ *
+ * @note
+ * -# Any width referred to here or in the functions is expressed in terms of
+ *    `BASE.base` rather than `BASE.limb_val`.
+ * -# Users must keep `BASE.limb_val` and `BASE.limb_width` in sync. In
+ *    particular, the library always assumes `BASE.limb_val == 0` is equivalent
+ *    to `BASE.limb_width` dividing `LMP_LIMB_BIT`.
+ */
 typedef struct MP_BASE_NUMBER {
-  // alloc memory size for limbs
-  // (prec < 0) means it's a fixed capacity variable.
-  // abs(prec) is how many limbs allowed to use.
-  // max limbs with out realloc
+  /**
+   * @brief Allocation capacity for `limbs` (maximum limbs without realloc).
+   *
+   * A negative `prec` means this is a fixed-capacity variable; `abs(prec)` is
+   * how many limbs are allowed to be used.
+   */
   lmp_prec_t  prec;
-  // current value size, the mantissa size
-  // (size < 0) means negative number
+  /** @brief Current mantissa length; a negative `size` means the number is negative. */
   lmp_size_t  size;
-  // mantissa limbs, little endian
+  /** @brief Mantissa limbs in little-endian order. */
   lmp_limb_t *limbs;
-  // exponent of 'BASE.limb_val';
-  // If (size == 0), this field will be used to represent special values.
+  /**
+   * @brief Exponent of `BASE.limb_val`.
+   *
+   * If `size == 0`, this field encodes a special value instead.
+   */
   lmp_exp_t   exp;
-  // the base struct of the number
+  /** @brief The base description of the number. */
   MP_BASE     BASE;
 } MP_BASE_INT, MP_BASE_FLOAT, MP_BASE_NUMBER;
 
 static_assert(CHAR_BIT == 8);
-// Requirement for LMP Number structs
+/** Requirement for LMP number structs. */
 static_assert(offsetof(MP_FLOAT,  prec) == offsetof(MP_INT,  prec));
 static_assert(offsetof(MP_FLOAT,  size) == offsetof(MP_INT,  size));
 static_assert(offsetof(MP_FLOAT, limbs) == offsetof(MP_INT, limbs));
@@ -244,43 +272,69 @@ static_assert(offsetof(MP_BASE_NUMBER,  BASE.limb_val) == offsetof(MP_BASE_FLOAT
 static_assert(offsetof(MP_BASE_NUMBER,  BASE.base) == offsetof(MP_BASE_INT,  BASE.base));
 static_assert(offsetof(MP_BASE_NUMBER,  BASE.limb_width) == offsetof(MP_BASE_INT,  BASE.limb_width));
 static_assert(offsetof(MP_BASE_NUMBER,  BASE.limb_val) == offsetof(MP_BASE_INT,  BASE.limb_val));
-// Requirement for LMP special value
+/** Requirement for LMP special value. */
 static_assert(MP_NUMBER_ZERO == (lmp_exp_t)0);
 static_assert(MP_NUMBER_NEG_INF == -MP_NUMBER_INF);
 static_assert(MP_NUMBER_NEG_INS == -MP_NUMBER_INS);
 static_assert(MP_NUMBER_NAN == INT_TYPE_MIN((lmp_exp_t)0));
 
+/** @brief Initialize `val` to zero, allocating storage for `initial_alloc` limbs. */
 _SHARED_API void MP_INT_init(MP_INT *val,  int32_t initial_alloc, const Allocator *allocator);
+/** @brief Reallocate `val` so it can hold at least `required` limbs. */
 _SHARED_API void MP_INT_realloc(MP_INT *val,  int32_t required, const Allocator *allocator);
+/** @brief Copy `src` into `dest`, reallocating `dest` as needed. */
 _SHARED_API void MP_INT_copy(MP_INT *dest, const MP_INT *src, const Allocator *allocator);
 
+/** @brief Set `mp_val` to the given signed integer `val`. */
 _SHARED_API void MP_INT_from_c_int(MP_INT *mp_val, int256_t val, const Allocator *allocator);
+/** @brief Set `mp_val` to the given unsigned integer `val`. */
 _SHARED_API void MP_INT_from_c_uint(MP_INT *mp_val, uint256_t val, const Allocator *allocator);
+/** @brief Release the storage owned by `val` and reset it to zero. */
 _SHARED_API void MP_INT_clear(MP_INT *val, const Allocator *allocator);
+/** @brief Remove leading zero limbs from `val`. */
 _SHARED_API void MP_INT_clamp(MP_INT *val);
+/** @brief Return the number of bits needed to represent `val`. */
 _SHARED_API size_t MP_INT_bitsof(const MP_INT *val);
+/** @brief Compare two integers. */
 _SHARED_API int32_t MP_INT_cmp(const MP_INT *val1, const MP_INT *val2);
+/** @brief Return the `index`-th limb; a negative `index` counts from the most significant limb. */
 _SHARED_API lmp_limb_t MP_INT_get_limb(const MP_INT *restrict num, int32_t index);
+/** @brief Return two consecutive limbs starting at `index` as a wide value. */
 _SHARED_API lmp_double_limb_t MP_INT_get_double_limbs(const MP_INT *restrict num, int32_t index);
+/** @brief Return the `index`-th flat limb without sign handling. */
 _SHARED_API lmp_limb_t MP_INT_get_flat_limb(const MP_INT *restrict num, int32_t index);
+/** @brief Return two consecutive flat limbs starting at `index`. */
 _SHARED_API lmp_double_limb_t MP_INT_get_double_flat_limbs(const MP_INT *restrict num, int32_t index);
-// Always assume 0 <= bit_count < LMP_LIMB_BIT
+/**
+ * @brief Load a limb shifted left by `width` bits starting at `index`.
+ * @note Always assume `0 <= width < LMP_LIMB_BIT`.
+ */
 _SHARED_API lmp_limb_t MP_INT_left_shift_load(const MP_INT *restrict num, int32_t index, int32_t width);
-// Always assume 0 <= bit_count < LMP_LIMB_BIT
+/**
+ * @brief Load two limbs shifted left by `width` bits starting at `index`.
+ * @note Always assume `0 <= width < LMP_LIMB_BIT`.
+ */
 _SHARED_API lmp_double_limb_t MP_INT_left_shift_load_double(const MP_INT *restrict num, int32_t index, int32_t width);
 
+/** @brief Initialize `val` to zero, allocating storage for `initial_alloc` limbs. */
 _SHARED_API void MP_FLOAT_init(MP_FLOAT *val, int32_t initial_alloc, const Allocator *allocator);
+/** @brief Set `mp_val` to the given IEEE-754 128-bit float. */
 _SHARED_API void MP_FLOAT_from_ieee754_float(MP_FLOAT *mp_val, float128_t val, const Allocator *allocator);
+/** @brief Copy `src` into `dest`, reallocating `dest` as needed. */
 _SHARED_API void MP_FLOAT_copy(MP_FLOAT *dest, const MP_FLOAT *src, const Allocator *allocator);
+/** @brief Release the storage owned by `val` and reset it to zero. */
 _SHARED_API void MP_FLOAT_clear(MP_FLOAT *val, const Allocator *allocator);
-// Truncate mantissa in given prec limbs.
-// It will not change the exp field.
-// Notice: may cause precision-lose
+/**
+ * @brief Truncate the mantissa to at most `prec` limbs.
+ * @note It does not change the `exp` field; it may lose precision.
+ */
 _SHARED_API void MP_FLOAT_truncate(MP_FLOAT *val, lmp_prec_t prec);
-// Remove trailing zeros of mantissa.
-// It will not change the value or precision.
-// It will change the exp and size field.
+/**
+ * @brief Remove trailing zero limbs from the mantissa.
+ * @note It does not change the value; it adjusts the `exp` and `size` fields.
+ */
 _SHARED_API void MP_FLOAT_tidy(MP_FLOAT *val);
+/** @brief Compare two floats. */
 _SHARED_API int32_t MP_FLOAT_cmp(const MP_FLOAT *val1, const MP_FLOAT *val2);
 #define MP_FLOAT_mantissa(p_float)                                ((MP_INT *)(p_float))
 #define MP_FLOAT_clamp(val)                                       MP_INT_clamp((MP_INT *)(val))
@@ -292,28 +346,45 @@ _SHARED_API int32_t MP_FLOAT_cmp(const MP_FLOAT *val1, const MP_FLOAT *val2);
 #define MP_FLOAT_left_shift_load(num, index, bit_count)           MP_INT_left_shift_load((MP_INT *)(num), (index), (bit_count))
 #define MP_FLOAT_left_shift_load_double(num, index, bit_count)    MP_INT_left_shift_load_double((MP_INT *)(num), (index), (bit_count))
 
+/** @brief Initialize `val` to zero with the given `base`, allocating `initial_alloc` limbs. */
 _SHARED_API void MP_BASE_NUMBER_init(MP_BASE_NUMBER *val, int32_t initial_alloc, lmp_half_limb_t base, const Allocator *allocator);
+/** @brief Copy `src` into `dest`, reallocating `dest` as needed. */
 _SHARED_API void MP_BASE_NUMBER_copy(MP_BASE_NUMBER *dest, const MP_BASE_NUMBER *src, const Allocator *allocator);
+/** @brief Release the storage owned by `val` and reset it to zero. */
 _SHARED_API void MP_BASE_NUMBER_clear(MP_BASE_NUMBER *val, const Allocator *allocator);
 #define MP_BASE_NUMBER_realloc(val, required, allocator)          MP_INT_realloc((MP_INT *)(val), (required), (allocator))
 #define MP_BASE_INT_get_limb(num, index)                          MP_INT_get_limb((const MP_INT *)(num), (index))
+/** @brief Return two consecutive limbs starting at `index` as a wide value. */
 _SHARED_API lmp_double_limb_t MP_BASE_INT_get_double_limbs(const MP_BASE_NUMBER *restrict num, int32_t index);
+/** @brief Return two consecutive flat limbs starting at `index`. */
 _SHARED_API lmp_double_limb_t MP_BASE_INT_get_double_flat_limbs(const MP_BASE_NUMBER *restrict num, int32_t index);
 #define MP_BASE_INT_clamp(val)                                    MP_INT_clamp((MP_INT *)(val))
 #define MP_BASE_INT_cmp(val1, val2)                               MP_INT_cmp((MP_INT *)(val1), (MP_INT *)(val2))
 
-// Always assume 0 <= width <= BASE.limb_width
-// else is an unexpected behavior
+/**
+ * @brief Load a limb shifted left by `width` bits starting at `index`.
+ * @note Always assume `0 <= width <= BASE.limb_width`; otherwise the behavior is unexpected.
+ */
 _SHARED_API lmp_limb_t MP_BASE_NUMBER_left_shift_load(const MP_BASE_NUMBER *mp_val, int32_t index, int32_t width);
-// Always assume 0 <= width <= BASE.limb_width
-// else is an unexpected behavior
+/**
+ * @brief Load two limbs shifted left by `width` bits starting at `index`.
+ * @note Always assume `0 <= width <= BASE.limb_width`; otherwise the behavior is unexpected.
+ */
 _SHARED_API lmp_double_limb_t MP_BASE_NUMBER_left_shift_load_double(const MP_BASE_NUMBER *mp_val, int32_t index, int32_t width);
 
+/** @brief Convert a base integer to a native integer. */
 _SHARED_API void MP_BASE_INT_to_int(MP_INT *dest, const MP_BASE_INT *src, const Allocator *allocator);
+/** @brief Convert a base float to a native float. */
 _SHARED_API void MP_BASE_FLOAT_to_float(MP_FLOAT *dest, const MP_BASE_FLOAT *src, const Allocator *allocator);
+/** @brief Convert a native integer to a base integer in the given `base`. */
 _SHARED_API void MP_INT_to_base_int(MP_BASE_INT *dest, const MP_INT *mp_val, uint32_t base, const Allocator *allocator);
+/** @brief Convert a native float to a base float in the given `base`. */
 _SHARED_API void MP_FLOAT_to_base_float(MP_BASE_FLOAT *dest, const MP_FLOAT *mp_val, uint32_t base, const Allocator *allocator);
-// if (mp_val->BASE.base < 2), i.e. is a polynomial or base-INF, it will do nothing.
+/**
+ * @brief Change the base of `mp_val` in place.
+ * @note If `mp_val->BASE.base < 2` (i.e. a polynomial or a base-INF value),
+ *       this function does nothing.
+ */
 _SHARED_API void MP_BASE_NUMBER_change_base(MP_BASE_NUMBER *mp_val, lmp_half_limb_t base, const Allocator *allocator);
 
 #define MP_BASE_FLOAT_mantissa(p_float)                           ((MP_BASE_INT *)(p_float))

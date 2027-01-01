@@ -28,40 +28,59 @@
 #ifndef LMP_SPEC_H
 #define LMP_SPEC_H
 #include <stdint.h>
-#include "lmp.h"
+#include <LMP/lmp.h>
 
+/**
+ * @brief Identifies the standard (kind) a number adheres to.
+ */
 enum MP_NUMBER_STANDARD_LIST : uint8_t {
   MP_NUM_LMP_STANDARD = 0x00,
-  // std C integer
+  /** Standard C integer. */
   MP_NUM_INT_STANDARD = 0x01,
+  /** IEEE-754. */
   MP_NUM_IEEE754_STANDARD   = 0x02,
 
   MP_NUM_UNKNOWN_STANDARD = 0xFF
 };
 
 #define MP_NUM_INT_STANDARD_COUNT     ((size_t) 2)
+/**
+ * @brief Identifies the concrete integer standard.
+ */
 enum MP_NUMBER_INT_STD_LIST : uint8_t {
   MP_NUM_INT_STD_LMP = 0x00,
-  // std C integer
+  /** Standard C integer. */
   MP_NUM_INT_STD_C = 0x01,
 };
 #define MP_NUM_FLOAT_STANDARD_COUNT   ((size_t) 2)
+/**
+ * @brief Identifies the concrete floating-point standard.
+ */
 enum MP_NUMBER_FLOAT_STD_LIST : uint8_t {
   MP_NUM_FLOAT_STD_LMP = 0x00,
-  // std C integer
+  /** IEEE-754. */
   MP_NUM_FLOAT_STD_IEEE754 = 0x01,
 };
 
+/**
+ * @brief Identifies an LMP representation.
+ */
 enum MP_NUMBER_LMP_REPRESENTATION_TYPE : uint8_t {
   MP_NUM_REPR_NONE = 0x00,
   MP_NUM_REPR_MP_INT = 0x01,
   MP_NUM_REPR_MP_FLOAT = 0x02,
   MP_NUM_REPR_MP_DECIMAL = 0x03,
 };
+/**
+ * @brief Identifies a standard C integer representation.
+ */
 enum MP_NUMBER_INT_REPRESENTATION_TYPE : uint8_t {
   MP_NUM_REPR_STD_C_INT = 0x01,
   MP_NUM_REPR_STD_C_UINT = 0x02,
 };
+/**
+ * @brief Identifies an IEEE-754 representation.
+ */
 enum MP_NUMBER_IEEE754_REPRESENTATION_TYPE : uint8_t {
   MP_NUM_REPR_IEEE754_FLOAT = 0x01,
   MP_NUM_REPR_IEEE754_DECIMAL = 0x02,
@@ -78,10 +97,15 @@ enum MP_NUMBER_IEEE754_REPRESENTATION_TYPE : uint8_t {
 #else
 #  error "unknown compiler"
 #endif
-// Layout in case of (type >= MP_NUM_TYPE_INT_TYPE):
-//     bit [31-24] (stdd) : kind (MP_NUMBER_STANDARD_TYPE)
-//     bit [23-16] (repr) : representation. standard specify.
-//     bit [15-0 ] (size) : target's size. standard specify.
+
+/**
+ * @brief A packed encoding of a numeric type descriptor.
+ *
+ * When interpreted as `MP_NUM_TYPE`, the layout is:
+ * - bit [31-24] (stdd): the kind (see @ref MP_NUMBER_STANDARD_LIST)
+ * - bit [23-16] (repr): the representation, specific to the standard
+ * - bit [15-0 ] (size): the target's size, specific to the standard
+ */
 typedef union {
   struct {
 #if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
@@ -111,12 +135,18 @@ typedef uint32_t func_int_convert_t(void *restrict dest, const MP_INT   *restric
 typedef uint32_t func_flt_convert_t(void *restrict dest, const MP_FLOAT *restrict mp_val);
 typedef uint32_t func_dec_convert_t(void *restrict dest, const MP_FLOAT *restrict mp_val);
 
+/**
+ * @brief Describes a known numeric standard.
+ */
 struct MP_STANDARD {
   const char * const name;
   const uint8_t     leng;
   const uint8_t     stdd;
 };
 #define MP_NUM_MAX_REPR_COUNT 16
+/**
+ * @brief Describes the representations of a standard and their literal suffixes.
+ */
 struct MP_STANDARD_REPR {
   const uint16_t  count;
   const uint16_t  L;

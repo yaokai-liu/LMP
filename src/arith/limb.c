@@ -549,14 +549,24 @@ inline lmp_size_t lmp_trans_base(MP_BASE *dest, const lmp_half_limb_t base, lmp_
     const lmp_double_limb_t BASE_LIMB_VAL = lmp_fast_pow(base, BASE_LIMB_WIDTH);
     const MP_BASE BASE = {.base = base, .limb_width = BASE_LIMB_WIDTH, .limb_val = BASE_LIMB_VAL};
     allocator->memcpy(dest, &BASE, sizeof(MP_BASE));
-    return (lmp_size_t)(size * (LMP_LIMB_BIT / LMP_BASE_LIMB_WIDTH[base]) / BASE_LIMB_WIDTH);
+    /* LMP_BASE_LIMB_WIDTH[base] = LMP_LIMB_BIT / log2(base) is the (fractional) number
+     * of base digits that fit in a 64-bit limb. A value of `size` limbs spans at most
+     * ceil(size * LMP_BASE_LIMB_WIDTH[base] / BASE_LIMB_WIDTH) base limbs. The previous
+     * expression used LMP_LIMB_BIT / LMP_BASE_LIMB_WIDTH[base] (= log2(base)) which
+     * under-estimates the count (e.g. base=10, size=2 -> 0) and caused heap corruption
+     * and truncated results downstream. The +1 provides a safe upper bound for rounding. */
+    return (lmp_size_t)(size * LMP_BASE_LIMB_WIDTH[base] / BASE_LIMB_WIDTH) + 1;
   }
   uint32_t BASE_LIMB_WIDTH = 8;
   lmp_double_limb_t BASE_LIMB_VAL = lmp_fast_pow(base, BASE_LIMB_WIDTH);
   while (BASE_LIMB_VAL > LMP_LIMB_VAL) { BASE_LIMB_WIDTH -= 1; BASE_LIMB_VAL /= base; }
   const MP_BASE BASE = {.base = base, .limb_width = BASE_LIMB_WIDTH, .limb_val = BASE_LIMB_VAL};
   allocator->memcpy(dest, &BASE, sizeof(MP_BASE));
-  return (lmp_size_t)(size * (LMP_LIMB_BIT / (BASE_LIMB_WIDTH - 1)) / BASE_LIMB_WIDTH);
+  /* Safe upper bound: a value of `size` 64-bit limbs spans at most
+   * size * LMP_LIMB_BIT / (BASE_LIMB_WIDTH * log2(base)) base limbs. Since
+   * log2(base) >= log2(256) = 8, each base limb holds at least 8 * BASE_LIMB_WIDTH
+   * bits, so `size` is always a safe upper bound. Return size (not an under-estimate). */
+  return size;
 }
 
 inline lmp_limb_t lmp_fast_pow(const lmp_half_limb_t base, lmp_exp_t exp) {

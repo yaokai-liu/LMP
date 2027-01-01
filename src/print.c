@@ -25,7 +25,7 @@
  * Copyright (c) 2026 Yaokai Liu. All rights reserved.
  **/
 
-#include "LMP/print.h"
+#include <LMP/print.h>
 
 #define UPPER true
 #define LOWER false
@@ -53,11 +53,11 @@ uint32_t MP_BASE_NUMBER_abs_to_string(char *dest, const uint32_t max_len, const 
 }
 
 uint32_t MP_FLOAT_abs_to_base_string(char *, const uint32_t , const MP_FLOAT *, const uint32_t , const Allocator *) {
-  // TODO
+  /* TODO: not implemented yet */
   return 0;
 }
 uint32_t MP_FLOAT_abs_to_base_exp_string(char *, const uint32_t, const MP_FLOAT *, const uint32_t, const Allocator *) {
-  // TODO
+  /* TODO: not implemented yet */
   return 0;
 }
 

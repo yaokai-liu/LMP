@@ -25,7 +25,7 @@
  * Copyright (c) 2026 Yaokai Liu. All rights reserved.
  **/
 
-#include "LMP/lmp.h"
+#include <LMP/lmp.h>
 #include <check.h>
 #include "testcases/test.h"
 #define EXIT_SUCCESS 0
@@ -78,6 +78,8 @@ int main()
 
   srunner_add_suite(sr, ieee754_suite());
   srunner_add_suite(sr, c_int_suite());
+
+  srunner_add_suite(sr, MP_TEST_convert_suite());
 
   srunner_set_fork_status(sr, CK_NOFORK);
   srunner_run_all(sr, CK_NORMAL);

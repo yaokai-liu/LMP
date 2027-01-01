@@ -28,20 +28,32 @@
 #ifndef LMP_IEEE754_H
 #define LMP_IEEE754_H
 #include <extfloat.h>
-#include "LMP/lmp.h"
+#include <LMP/lmp.h>
 
 #define FLOAT32_MAX         FLT_MAX
 #define FLOAT32_INS         FLT_TRUE_MIN
 #define FLOAT64_MAX         DBL_MAX
 #define FLOAT64_INS         DBL_TRUE_MIN
 
-// if abs(mp_val) > abs(IEEE754_F32_MAX): result INFs
-// if abs(mp_val) < abs(IEEE754_F32_INS): result IEEE754_F32_INS/0
-// (round-to-nearest, ties-away-from-zero) for normal range
+/**
+ * @brief Convert `mp_val` to a 32-bit IEEE-754 float.
+ * @param dest   Output: the converted value.
+ * @param mp_val The float to convert.
+ * @return 0 on success; if `abs(mp_val) > abs(IEEE754_F32_MAX)` the result is
+ *         infinity, if `abs(mp_val) < abs(IEEE754_F32_INS)` the result is
+ *         `IEEE754_F32_INS` (or 0). Rounding is round-to-nearest,
+ *         ties-away-from-zero, within the normal range.
+ */
 _SHARED_API uint32_t MP_FLOAT_to_ieee754_f32(float32_t *restrict dest, const MP_FLOAT *restrict mp_val);
-// if abs(mp_val) > abs(IEEE754_F64_MAX): result INFs
-// if abs(mp_val) < abs(IEEE754_F64_INS): result IEEE754_F64_INS/0
-// (round-to-nearest, ties-away-from-zero) for normal range
+/**
+ * @brief Convert `mp_val` to a 64-bit IEEE-754 float.
+ * @param dest   Output: the converted value.
+ * @param mp_val The float to convert.
+ * @return 0 on success; if `abs(mp_val) > abs(IEEE754_F64_MAX)` the result is
+ *         infinity, if `abs(mp_val) < abs(IEEE754_F64_INS)` the result is
+ *         `IEEE754_F64_INS` (or 0). Rounding is round-to-nearest,
+ *         ties-away-from-zero, within the normal range.
+ */
 _SHARED_API uint32_t MP_FLOAT_to_ieee754_f64(float64_t *restrict dest, const MP_FLOAT *restrict mp_val);
 
 #endif //LMP_IEEE754_H

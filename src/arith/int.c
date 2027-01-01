@@ -25,7 +25,7 @@
  * Copyright (c) 2026 Yaokai Liu. All rights reserved.
  **/
 
-#include "LMP/arith.h"
+#include <LMP/arith.h>
 #include <extbit.h>
 #include "limb.h"
 #include "mp-int.h"
@@ -118,7 +118,7 @@ inline void MP_INT_abs_mul(MP_INT * restrict rop, const MP_INT *op1, const MP_IN
   MP_INT_realloc(rop, size1 + size2, allocator);
 
   if (size1 + size2 > USING_NTT_SIZE) {
-    // TODO: use NTT
+    /* TODO: use NTT */
   }
 
   lmp_limb_t *const res_limbs = rop->limbs;
@@ -280,7 +280,7 @@ inline void MP_INT_abs_divmod(MP_INT *restrict dividend, const MP_INT *restrict 
       quotient->limbs[curr_q_idx] = 0;
       continue;
     }
-    if (dividend_head > d) { // maybe never be reached
+    if (dividend_head > d) { /* maybe never be reached */
       MP_INT_abs_sub_offset(dividend, dividend, divisor, curr_q_idx, allocator);
       quotient->limbs[curr_q_idx + 1] += 1;
       dividend_head = MP_INT_left_shift_load_double(dividend, load_index, d_leading_zeros);
@@ -369,7 +369,7 @@ void MP_INT_mul(MP_INT *restrict rop, const MP_INT *restrict op1, const MP_INT *
   rop->size = sgn(op1->size) * sgn(op2->size) * abs(rop->size);
 }
 
-// Allow rop == op1
+/* Allow rop == op1 */
 void MP_INT_add(MP_INT *rop, const MP_INT *op1, const MP_INT * op2, const Allocator *allocator) {
   if (sgn(op1->size) * sgn(op2->size) > 0) {
     MP_INT_abs_add_offset(rop, op1, op2, 0, allocator);

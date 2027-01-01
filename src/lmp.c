@@ -25,11 +25,10 @@
  * Copyright (c) 2026 Yaokai Liu. All rights reserved.
  **/
 
-#include "LMP/lmp.h"
+#include <LMP/lmp.h>
 #include <extbit.h>
 #include <stdlib.h>
-#include <math.h>
-#include "LMP/arith.h"
+#include <LMP/arith.h>
 #include <extlimits.h>
 
 #include "arith/limb.h"
@@ -40,7 +39,7 @@
 #define min(a, b)   ((a) <  (b) ? (a) :  (b))
 #define abs(a)      ((a) >  (0) ? (a) : -(a))
 #define sgn(a)      ((a) == (0) ? 0 : ((a) > 0) ? 1  :  -1)
-// ceil to times of MP_ALLOC_LEN
+/* ceil to a multiple of MP_ALLOC_LEN */
 #define aligned(count)  ((((lmp_prec_t)(count) - 1) / MP_ALLOC_LEN + 1) * MP_ALLOC_LEN)
 
 #ifdef __GNUC__
@@ -431,17 +430,17 @@ void MP_BASE_FLOAT_to_float(MP_FLOAT *dest, const MP_BASE_FLOAT *src, const Allo
   const lmp_exp_t exp = src->exp;
   if (extstd_has_single_bit(src->BASE.base)) {
     const int32_t base_width = extstd_bit_width(src->BASE.base - 1);
-    lmp_exp_t dest_exp, shift_count;
-    if (exp >= 0) {
-      const lmp_exp_t n_bits = exp * base_width;
-      dest_exp = n_bits / (lmp_exp_t)LMP_LIMB_BIT;
-      shift_count = n_bits % (lmp_exp_t)LMP_LIMB_BIT;
-      MP_INT_left_shift((MP_INT *)dest, (int32_t)shift_count, allocator);
-      MP_FLOAT_clamp(dest);
-    } else {
-      const lmp_exp_t n_bits = exp * base_width;
-      dest_exp = n_bits / (lmp_exp_t)LMP_LIMB_BIT - 1;
-      shift_count = LMP_LIMB_BIT + n_bits % (int32_t) LMP_LIMB_BIT;
+    /* The mantissa (dest, as an MP_INT) holds the integer value of the base
+     * digits. The base-float value is mantissa * base^exp = mantissa * 2^n_bits.
+     * Re-express it as (mantissa << shift_count) * 2^(64 * dest_exp) using a
+     * floor division so the result is correct for both positive and negative
+     * n_bits (C's '/' truncates toward zero, which is wrong for negative n_bits). */
+    const lmp_exp_t n_bits = exp * (lmp_exp_t)base_width;
+    lmp_exp_t dest_exp = n_bits / (lmp_exp_t)LMP_LIMB_BIT;
+    lmp_exp_t shift_count = n_bits % (lmp_exp_t)LMP_LIMB_BIT;
+    if (shift_count < 0) {
+      shift_count += LMP_LIMB_BIT;
+      dest_exp -= 1;
     }
     MP_INT_left_shift((MP_INT *)dest, (int32_t)shift_count, allocator);
     dest->exp = dest_exp;
@@ -491,13 +490,13 @@ typedef struct BaseCache {
   MP_INT     *mpint;
   lmp_limb_t *limbs;
 } BaseCache;
-// static BaseCache LMP_GLOBAL_BASE_CACHE[] = {};
+/* static BaseCache LMP_GLOBAL_BASE_CACHE[] = {}; */
 
 void MP_INT_to_base_int(MP_BASE_INT *dest, const MP_INT *mp_val, const uint32_t base, const Allocator *allocator) {
   if (base < 2) {
     dest->size = lmp_trans_base(&dest->BASE, base, 0, allocator);
     if (base == 0) {
-      // polynomial's exp is its size, i.e. degree + 1
+      /* polynomial's exp is its size, i.e. degree + 1 */
       dest->exp = mp_val->size;
     } else if (base == 1) {
       dest->exp = mp_val->size == 0 ? MP_NUMBER_ZERO : sgn(mp_val->size) * MP_NUMBER_INF;
@@ -510,6 +509,7 @@ void MP_INT_to_base_int(MP_BASE_INT *dest, const MP_INT *mp_val, const uint32_t 
   if (size == 0) {
     dest->size = 0;
     dest->exp = 0;
+    lmp_trans_base(&dest->BASE, base, 0, allocator);
     return;
   }
   lmp_size_t dest_size = lmp_trans_base(&dest->BASE, base, size, allocator);
@@ -545,21 +545,33 @@ void MP_INT_to_base_int(MP_BASE_INT *dest, const MP_INT *mp_val, const uint32_t 
     return;
   }
 
-  const uint32_t level_count = extstd_bit_width(extstd_bit_ceil((uint32_t)dest_size) - 1);
+  /* The recursive divmod buffer (result_limbs) must hold the input copy of `size`
+   * limbs at offset 0 and the quotient at offset 1 << (level_count - 1). Hence the
+   * top-level dividend, capped by prec = -(1 << (level_count - 1)), requires
+   * 1 << (level_count - 1) >= size. lmp_trans_base() underestimates dest_size
+   * (e.g. base=10, size=2 yields dest_size=0), so base the level count on
+   * max(size, dest_size) to avoid a heap buffer under-allocation. */
+  const uint32_t op_size = (uint32_t)(size > dest_size ? size : dest_size);
+  const uint32_t level_count = extstd_bit_width(extstd_bit_ceil(op_size) - 1) + 1u;
   bool free_cache = false;
   BaseCache *cache = nullptr;
-  // TODO: use global base cache
+  /* TODO: use global base cache */
   if (!cache) { cache = allocator->calloc(1, sizeof(BaseCache)); free_cache = true; }
   if (cache->count < level_count) {
-    // ReSharper disable once CppInitializedValueIsAlwaysRewritten
+    /* ReSharper disable once CppInitializedValueIsAlwaysRewritten */
     void *ptr = nullptr;
     ptr = allocator->realloc(cache->mpint, level_count * sizeof(MP_INT));
     if (ptr) { cache->mpint = ptr; } else if (free_cache) { allocator->free(cache->mpint); cache->mpint = nullptr; }
     const uint32_t alloc_limbs = 1 << level_count;
     ptr = allocator->realloc(cache->limbs, alloc_limbs * sizeof(lmp_limb_t));
     if (ptr) { cache->limbs = ptr; } else if (free_cache) { allocator->free(cache->mpint); cache->limbs = nullptr; }
+    /* cache->limbs is extended with realloc (uninitialized), but MP_INT_abs_mul
+     * used below to compute the powers of limb_val reads its target limbs as an
+     * accumulator (schoolbook multiplication). Zero the whole buffer first so no
+     * garbage leaks into mpint[i]; cache->limbs[0] is (re)assigned right after. */
+    if (cache->limbs) { allocator->memset(cache->limbs, 0, alloc_limbs * sizeof(lmp_limb_t)); }
     if (cache->count == 0) {
-      cache->limbs[0] = dest->BASE.limb_width;
+      cache->limbs[0] = dest->BASE.limb_val;
       cache->mpint[0] = (MP_INT){.prec = -1, .size = 1, .limbs = &cache->limbs[0]};
       cache->count += 1;
     }
@@ -627,7 +639,7 @@ void MP_FLOAT_to_base_float(MP_BASE_FLOAT *dest, const MP_FLOAT *mp_val, uint32_
   if (base < 2) {
     dest->size = lmp_trans_base(&dest->BASE, base, 0, allocator);
     if (base == 0) {
-      // polynomial's exp is its size, i.e. degree + 1
+      /* polynomial's exp is its size, i.e. degree + 1 */
       dest->exp = mp_val->size;
     } else if (base == 1) {
       dest->exp = mp_val->size == 0 ? MP_NUMBER_ZERO : sgn(mp_val->size) * MP_NUMBER_INF;
@@ -637,7 +649,7 @@ void MP_FLOAT_to_base_float(MP_BASE_FLOAT *dest, const MP_FLOAT *mp_val, uint32_
     return;
   }
   const lmp_size_t size = abs(mp_val->size);
-  if (size == 0) { dest->size = 0; dest->exp = mp_val->exp; return; }
+  if (size == 0) { dest->size = 0; dest->exp = mp_val->exp; lmp_trans_base(&dest->BASE, base, 0, allocator); return; }
   lmp_trans_base(&dest->BASE, base, size, allocator);
 
   if (extstd_has_single_bit(base) && LMP_LIMB_BIT % dest->BASE.limb_width == 0) {
@@ -654,53 +666,69 @@ void MP_FLOAT_to_base_float(MP_BASE_FLOAT *dest, const MP_FLOAT *mp_val, uint32_
     return;
   }
 
-  const lmp_exp_t target_exp = mp_val->exp + size;
+  /* Integer mantissa (native exp == 0): the float value is exactly the native
+   * integer held in mp_val->limbs. Delegate to MP_INT_to_base_int, which emits the
+   * base digits with dest->exp == 0. (The general scaling path below is only for
+   * fractional values, i.e. native exp != 0.) */
+  if (mp_val->exp == 0) {
+    MP_INT_to_base_int((MP_BASE_INT *)dest, (MP_INT *)mp_val, base, allocator);
+    return;
+  }
+
+  /* General path: native exp != 0 and base is not a power of two that divides the
+   * native limb width. The native float value is V = Man * 2^(64*exp), where Man is
+   * the `size`-limb integer held in mp_val->limbs (exp is in whole-limb units).
+   *
+   * exp > 0 (large integer): V = Man * 2^(64*exp) is an exact integer. Left-shift
+   *   Man by exp limbs and delegate to MP_INT_to_base_int (which emits base digits
+   *   with exp == 0).
+   * exp < 0 (fractional): scale Man up by limb_val^target_prec so the leading
+   *   target_prec base digits are exact integers, divide by 2^(-64*exp) (right-shift
+   *   -exp limbs), and delegate the resulting integer to MP_INT_to_base_int. The
+   *   base digits then represent the value divided by limb_val^target_prec, i.e.
+   *   dest->exp == -target_prec. */
   const lmp_prec_t target_prec = abs(dest->prec);
-  const lmp_prec_t unified_alloc = aligned(target_prec + 1);
-  MP_FLOAT UNIFIED_VAL = {};
-  MP_FLOAT_init(&UNIFIED_VAL, unified_alloc, allocator);
-  if (target_exp >= 0) {
-    MP_FLOAT DIVISOR = {};
-    MP_FLOAT_init(&DIVISOR, unified_alloc, allocator);
-    DIVISOR.limbs[0] = 1;
-    // TODO: use Fast Power
-    for (lmp_exp_t i = 0; i < target_exp; i++) {
-      MP_FLOAT_mantissa_abs_mul_limb(&DIVISOR, &DIVISOR, dest->BASE.limb_val, allocator);
-      MP_FLOAT_truncate(&DIVISOR, target_prec + 1);
-    }
-    MP_FLOAT_copy((MP_FLOAT *)dest, mp_val, allocator);
-    MP_FLOAT_divmod((MP_FLOAT *)dest, &DIVISOR, &UNIFIED_VAL, allocator);
-    MP_FLOAT_truncate(&UNIFIED_VAL, target_prec + 1);
-    MP_FLOAT_clear(&DIVISOR, allocator);
-  } else {
-    MP_FLOAT MULTIPLIER = {};
-    MP_FLOAT_init(&MULTIPLIER, unified_alloc, allocator);
-    MULTIPLIER.limbs[0] = 1;
-    // TODO: use Fast Power
-    for (lmp_exp_t i = 0; i < -target_exp; i++) {
-      MP_FLOAT_mantissa_abs_mul_limb(&MULTIPLIER, &MULTIPLIER, dest->BASE.limb_val, allocator);
-      MP_FLOAT_truncate(&MULTIPLIER, target_prec + 1);
-    }
-    MP_FLOAT_normal_abs_mul(&UNIFIED_VAL, &MULTIPLIER, mp_val, allocator);
-    MP_FLOAT_truncate(&UNIFIED_VAL, target_prec + 1);
-    MP_FLOAT_clear(&MULTIPLIER, allocator);
+
+  if (mp_val->exp > 0) {
+    /* V = Man * 2^(64*exp): exact integer, left-shift Man by exp limbs. */
+    MP_INT scaled = {};
+    MP_INT_init(&scaled, size + (lmp_size_t)mp_val->exp, allocator);
+    MP_INT_copy(&scaled, (const MP_INT *)mp_val, allocator);
+    MP_INT_left_shift(&scaled, (int32_t)mp_val->exp * (int32_t)LMP_LIMB_BIT, allocator);
+    MP_INT_to_base_int((MP_BASE_INT *)dest, &scaled, base, allocator);
+    /* MP_INT_to_base_int set dest->exp = 0; the value is exact at exp == 0. */
+    MP_INT_clear(&scaled, allocator);
+    return;
   }
-  const lmp_size_t unified_size = abs(UNIFIED_VAL.size);
+
+  /* exp < 0. Scale Man up by limb_val^target_prec, then right-shift -exp limbs to
+   * obtain integer Q = floor(V * limb_val^target_prec). Convert Q to base digits
+   * (exp 0), then set dest->exp = -target_prec. */
+  const lmp_exp_t k = -mp_val->exp;
+  MP_INT scaled = {};
+  MP_INT_init(&scaled, size + target_prec + k, allocator);
+  MP_INT_copy(&scaled, (const MP_INT *)mp_val, allocator);
+  /* scaled = Man * limb_val^target_prec */
   for (lmp_prec_t i = 0; i < target_prec; i++) {
-    MP_FLOAT_mantissa_abs_mul_limb(&UNIFIED_VAL, &UNIFIED_VAL, dest->BASE.limb_val, allocator);
-    dest->limbs[target_prec - 1 - i] = UNIFIED_VAL.limbs[unified_size];
-    UNIFIED_VAL.limbs[unified_size] = 0;
+    MP_INT_abs_mul_limb(&scaled, &scaled, dest->BASE.limb_val, allocator);
   }
-  MP_FLOAT_clear(&UNIFIED_VAL, allocator);
-  dest->size = target_prec;
-  dest->exp = target_exp;
+  /* Q = scaled >> (64*k) = floor(V * limb_val^target_prec) */
+  MP_INT_right_shift(&scaled, (int32_t)k * (int32_t)LMP_LIMB_BIT, allocator);
+
+  /* Convert Q (an exact integer) to base digits with exp == 0. */
+  MP_INT_to_base_int((MP_BASE_INT *)dest, &scaled, base, allocator);
+  MP_INT_clear(&scaled, allocator);
+
+  /* The base digits D represent D * limb_val^(-target_prec) = V. */
+  dest->exp = -target_prec;
   MP_BASE_FLOAT_tidy(dest);
 }
 
 void MP_BASE_NUMBER_change_base(MP_BASE_NUMBER *mp_val, const lmp_half_limb_t base, const Allocator *allocator) {
-  if (mp_val->BASE.base == base || mp_val->BASE.base < 2) { return; }
   if (base < 2) {
-    if (base == 0) /*means convert to a polynomial */ {
+    /* Converting to a polynomial (base 0) or base-INF (base 1) only changes the
+     * interpretation of the number; the limbs are left unchanged. */
+    if (base == 0) /* means convert to a polynomial */ {
       mp_val->exp = mp_val->size == 0 ? MP_NUMBER_ZERO : mp_val->size;
     } else  {
       mp_val->exp = mp_val->size == 0 ? MP_NUMBER_ZERO : sgn(mp_val->size) * MP_NUMBER_INF;
@@ -708,44 +736,34 @@ void MP_BASE_NUMBER_change_base(MP_BASE_NUMBER *mp_val, const lmp_half_limb_t ba
     mp_val->size = lmp_trans_base(&mp_val->BASE, base, 0, allocator);
     return;
   }
-  const lmp_size_t size = abs(mp_val->size);
-  const int32_t target_size = lmp_trans_base(&mp_val->BASE, base, size, allocator);
+  if (mp_val->BASE.base == base) { return; }
+
+  const lmp_exp_t old_exp = mp_val->exp;
 
   if (mp_val->size == 0) {
-    mp_val->size = 0;
-    mp_val->exp = mp_val->exp;
+    /* It is a special value (size == 0). Only the base metadata changes; the
+     * special value is represented solely by the exp field, which is preserved. */
+    lmp_trans_base(&mp_val->BASE, base, 0, allocator);
     return;
   }
-  if (target_size == 1) {
-    if (mp_val->prec < 0) {
-      if (target_size > -mp_val->prec) { mp_val->size = 0; return ; }
-      mp_val->limbs[0] = mp_val->limbs[0];
-    } else if (mp_val->prec >= 1) {
-      mp_val->limbs[0] = mp_val->limbs[0];
-    } else /* (dest->alloc == 0) means not init yet. */ {
-      MP_INT_init((MP_INT *)mp_val, 1, allocator);
-      mp_val->limbs[0] = mp_val->limbs[0];
-    }
-    mp_val->size = 1;
-    mp_val->exp = 0;
-    return;
-  }
-  MP_INT_realloc((MP_INT *)mp_val, target_size, allocator);
 
-  if (mp_val->exp == 0) {
+  /* Convert the current (old-base) digits to the native MP_INT / MP_FLOAT form.
+   * This must happen *before* (and independently of) overwriting mp_val->BASE,
+   * because MP_BASE_INT_to_int / MP_BASE_FLOAT_to_float read the old BASE. */
+  if (old_exp == 0) {
     MP_INT copy_val = {};
-    MP_INT_init(&copy_val, size, allocator);
+    MP_INT_init(&copy_val, abs(mp_val->size), allocator);
     MP_BASE_INT_to_int(&copy_val, mp_val, allocator);
-    if (mp_val->BASE.limb_val != 0) {
-      MP_INT_to_base_int(mp_val, &copy_val, base, allocator);
-    }
-    mp_val->exp = 0;
+    /* MP_INT_to_base_int overwrites mp_val->BASE with the new base and fills the
+     * limbs with the new-base digits. */
+    MP_INT_to_base_int(mp_val, &copy_val, base, allocator);
+    MP_INT_clear(&copy_val, allocator);
   } else {
     MP_FLOAT copy_val = {};
-    MP_FLOAT_init(&copy_val, size, allocator);
+    MP_FLOAT_init(&copy_val, abs(mp_val->size), allocator);
     MP_BASE_FLOAT_to_float(&copy_val, mp_val, allocator);
-    if (mp_val->BASE.limb_val != 0) {
-      MP_FLOAT_to_base_float(mp_val, &copy_val, base, allocator);
-    }
+    /* MP_FLOAT_to_base_float overwrites mp_val->BASE with the new base. */
+    MP_FLOAT_to_base_float(mp_val, &copy_val, base, allocator);
+    MP_FLOAT_clear(&copy_val, allocator);
   }
 }

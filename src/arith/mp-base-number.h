@@ -30,56 +30,52 @@
 #include "mp-int.h"
 #include "mp-float.h"
 
-// Allow (dest = op)
-// Always assume op is an integer
-// Always assume (op->BASE.base == dest->BASE.base)
-// else is an unexpected behavior
-// Force set dest->size >= 0
+/**
+ * @brief Multiply a base integer by a single limb (absolute value).
+ * @note Allows `dest == op`; always assumes `op` is an integer and
+ *       `op->BASE.base == dest->BASE.base`; forces `dest->size >= 0`.
+ */
 _LOCAL_API void MP_BASE_INT_abs_mul_limb(MP_BASE_NUMBER *dest, const MP_BASE_NUMBER *op, lmp_limb_t val, const Allocator *allocator);
-// Allow (dest = op)
-// Always assume op is an integer
-// Always assume (op->BASE.base == dest->BASE.base)
-//    else is an unexpected behavior
-// Always assume (val < BASE.limb_val)
-//    else is an unexpected behavior
-// Force set dest->size >= 0
+/**
+ * @brief Add a single limb to a base integer (absolute value).
+ * @note Allows `dest == op`; always assumes `op` is an integer,
+ *       `op->BASE.base == dest->BASE.base`, and `val < BASE.limb_val`; forces `dest->size >= 0`.
+ */
 _LOCAL_API void MP_BASE_INT_abs_add_limb(MP_BASE_NUMBER *dest, const MP_BASE_NUMBER *op, lmp_limb_t val, const Allocator *allocator);
-// Allow (dest = op)
-// Always assume op is an integer
-// Always assume (op->BASE.base == dest->BASE.base)
-//    else is an unexpected behavior
-// Always assume (val < BASE.limb_val)
-//    else is an unexpected behavior
-// Force set dest->size >= 0
+/**
+ * @brief Subtract a single limb from a base integer (absolute value).
+ * @note Allows `dest == op`; always assumes `op` is an integer,
+ *       `op->BASE.base == dest->BASE.base`, and `val < BASE.limb_val`; forces `dest->size >= 0`.
+ */
 _LOCAL_API void MP_BASE_INT_abs_sub_limb(MP_BASE_NUMBER *dest, const MP_BASE_NUMBER *op, lmp_limb_t val, const Allocator *allocator);
-// Force set rop->size >= 0
-// Always assume op1, op2 both are integer
-// Always assume (op1->BASE.base == op2->BASE.base == rop->BASE.base)
-// else is an unexpected behavior
-// Always assume op1, op2 both are integer
+/**
+ * @brief Multiply two base integers (absolute values).
+ * @note Forces `rop->size >= 0`; always assumes `op1` and `op2` are integers and
+ *       `op1->BASE.base == op2->BASE.base == rop->BASE.base`.
+ */
 _LOCAL_API void MP_BASE_INT_abs_mul(MP_BASE_NUMBER *restrict rop, const MP_BASE_NUMBER *op1,
                          const MP_BASE_NUMBER *op2, const Allocator *allocator);
-// Allow (rop = op1) or (rop = op2)
-// Always assume op1, op2 both are integer
-// Always assume (op1->BASE.base == op2->BASE.base == rop->BASE.base)
-// else is an unexpected behavior
-// Force set rop->size >= 0
+/**
+ * @brief Add two base integers with an `offset` (absolute values).
+ * @note Allows `rop == op1` or `rop == op2`; always assumes both operands are
+ *       integers and `op1->BASE.base == op2->BASE.base == rop->BASE.base`; forces `rop->size >= 0`.
+ */
 _LOCAL_API void MP_BASE_INT_abs_add_offset(MP_BASE_NUMBER *rop, const MP_BASE_NUMBER *op1, const MP_BASE_NUMBER * op2,
                                 int32_t offset, const Allocator *allocator);
-// Allow (rop = op1) or (rop = op2)
-// Always assume op1, op2 both are integer
-// Always assume (op1->BASE.base == op2->BASE.base == rop->BASE.base)
-// else is an unexpected behavior
-// Always assume abs(op1) >= abs(op2) * pow(BASE.limb_val, offset)
-// Force set rop->size >= 0
+/**
+ * @brief Subtract two base integers with an `offset` (absolute values).
+ * @note Allows `rop == op1` or `rop == op2`; always assumes both operands are
+ *       integers, `op1->BASE.base == op2->BASE.base == rop->BASE.base`, and
+ *       `abs(op1) >= abs(op2) * BASE.limb_val^offset`; forces `rop->size >= 0`.
+ */
 _LOCAL_API void MP_BASE_INT_abs_sub_offset(MP_BASE_NUMBER *rop, const MP_BASE_NUMBER *op1, const MP_BASE_NUMBER * op2,
                                            int32_t offset, const Allocator *allocator);
-// dividend as remainder
-// Always assume dividend, divisor both are integer
-// Always assume (dividend->BASE.base == divisor->BASE.base == quotient->BASE.base)
-// else is an unexpected behavior
-// Force set dividend->size >= 0
-// Force set quotient->size >= 0
+/**
+ * @brief Divide two base integers, leaving the remainder in `dividend`.
+ * @note Always assumes both operands are integers and
+ *       `dividend->BASE.base == divisor->BASE.base == quotient->BASE.base`;
+ *       forces `dividend->size >= 0` and `quotient->size >= 0`.
+ */
 _LOCAL_API void MP_BASE_INT_abs_divmod(MP_BASE_NUMBER *restrict dividend,const MP_BASE_NUMBER *restrict divisor,
                                        MP_BASE_NUMBER *restrict quotient, const Allocator *allocator);
 
@@ -92,29 +88,31 @@ _LOCAL_API bool MP_BASE_INT_carry_check(const MP_BASE_INT *val);
 #define MP_BASE_FLOAT_mantissa_abs_mul_limb(dest, op, val, allocator)   MP_BASE_INT_abs_mul_limb(MP_BASE_FLOAT_mantissa(dest), MP_BASE_FLOAT_mantissa(op), (val), (allocator))
 #define MP_BASE_FLOAT_mantissa_abs_add_limb(dest, op, val, allocator)   MP_BASE_INT_abs_add_limb(MP_BASE_FLOAT_mantissa(dest), MP_BASE_FLOAT_mantissa(op), (val), (allocator))
 #define MP_BASE_FLOAT_mantissa_abs_sub_limb(dest, op, val, allocator)   MP_BASE_INT_abs_sub_limb(MP_BASE_FLOAT_mantissa(dest), MP_BASE_FLOAT_mantissa(op), (val), (allocator))
-// No truncating
-// Allow (op1 == op2)
-// Force set rop->size >= 0
-// Special value may cause unexpected behavior.
-// Always assume abs(op->prec) large enough. In other words,
-// precision of result is sum of that of both op1 and op2.
+/**
+ * @brief Multiply the absolute values of two normal base floats.
+ * @note No truncating; allows `op1 == op2`; forces `rop->size >= 0`; special
+ *       values may cause unexpected behavior; always assume `abs(op->prec)` is
+ *       large enough (i.e. the precision of the result is the sum of those of `op1` and `op2`).
+ */
 _LOCAL_API void MP_BASE_FLOAT_normal_abs_mul(MP_BASE_FLOAT *restrict rop, const MP_BASE_FLOAT *op1, const MP_BASE_FLOAT *op2, const Allocator *allocator);
-// No truncating
-// Force set rop->size >= 0
-// Allow (rop = op1) or (rop = op2)
-// Special value may cause unexpected behavior.
-// Always assume abs(op->prec) large enough.
+/**
+ * @brief Add the absolute values of two normal base floats.
+ * @note No truncating; forces `rop->size >= 0`; allows `rop == op1` or `rop == op2`;
+ *       special values may cause unexpected behavior; always assume `abs(op->prec)` is large enough.
+ */
 _LOCAL_API void MP_BASE_FLOAT_normal_abs_add(MP_BASE_FLOAT *rop, const MP_BASE_FLOAT *op1, const MP_BASE_FLOAT *op2, const Allocator *allocator);
-// No truncating
-// Allow (rop = op1)
-// Force set rop->size >= 0
-// Special value may cause unexpected behavior.
-// Always assume abs(op1) >= abs(op2) * pow(LMP_LIMB_VAL, offset)
+/**
+ * @brief Subtract the absolute values of two normal base floats.
+ * @note No truncating; allows `rop == op1`; forces `rop->size >= 0`; special
+ *       values may cause unexpected behavior; always assume
+ *       `abs(op1) >= abs(op2) * LMP_LIMB_VAL^offset`.
+ */
 _LOCAL_API void MP_BASE_FLOAT_normal_abs_sub(MP_BASE_FLOAT *rop, const MP_BASE_FLOAT *op1, const MP_BASE_FLOAT *restrict op2, const Allocator *allocator);
-// dividend as remainder
-// Force set dividend->size >= 0
-// Force set quotient->size >= 0
-// max precision follow the quotient->prec and not change the quotient->prec.
+/**
+ * @brief Divide two normal base floats, leaving the remainder in `dividend`.
+ * @note Forces `dividend->size >= 0` and `quotient->size >= 0`; the maximum
+ *       precision follows `quotient->prec` and does not change `quotient->prec`.
+ */
 _LOCAL_API void MP_BASE_FLOAT_normal_abs_divmod(MP_BASE_FLOAT *restrict dividend,const MP_BASE_FLOAT *restrict divisor,
                                                 MP_BASE_FLOAT *restrict quotient, const Allocator *allocator);
 

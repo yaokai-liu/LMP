@@ -25,7 +25,7 @@
  * Copyright (c) 2026 Yaokai Liu. All rights reserved.
  **/
 
-#include "LMP/arith.h"
+#include <LMP/arith.h>
 #include <extbit.h>
 #include "limb.h"
 #include "mp-base-number.h"
@@ -179,7 +179,7 @@ inline void MP_BASE_FLOAT_normal_abs_divmod(MP_BASE_FLOAT *restrict dividend,con
       dividend->exp-= 1;
       continue;
     }
-    if (dividend_head > d) { // maybe never be reached
+    if (dividend_head > d) { /* maybe never be reached */
       MP_BASE_INT_abs_sub_offset((MP_BASE_INT *)dividend, (MP_BASE_INT *)dividend, (MP_BASE_INT *)divisor, sub_offset, allocator);
       quotient->limbs[curr_q_idx + 1] += 1;
       dividend_head = MP_BASE_NUMBER_left_shift_load_double((MP_BASE_INT *)dividend, load_index, d_leading_zeros);
